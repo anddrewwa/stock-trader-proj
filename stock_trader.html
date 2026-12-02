@@ -1,0 +1,1911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Trader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm engineering report: exact, quiet, every number checkable.
+   IDEA: a datasheet for one pipeline run; a cobalt title strip, then numbered panels in order.
+   PICTURE: the two-lane pipeline map in the header; its stages light up in the sticky bar as the run goes.
+   COLOUR and TYPE: cobalt on white with pale-blue zones; green = numbers path, teal = LLM text path, red = Assignment 1. Space Grotesk titles, Inter text.
+   LAYOUT: header, then load and settings, then results top to bottom, starting with the summary. */
+:root {
+  --paper: #F3F5FA; --panel: #FFFFFF; --ink: #0B1220; --muted: #566174; --line: #DDE3EE; --field: #F8FAFD;
+  --accent: #1240E0; --accent-ink: #FFFFFF; --accent-soft: #EEF2FF; --hero: #1240E0; --hero-ink: #FFFFFF; --hero-sub: #C9D5FF;
+  --up: #0E7A54; --up-soft: #E2F3EC; --down: #BB3330; --down-soft: #FBE9E8; --warn: #8A5A00; --warn-soft: #FFF4DB;
+  --train: #9AA4B5; --text: #0D7A80; --text-soft: #E0F3F4;
+  --head: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0A0D18; --panel: #111727; --ink: #E8ECF5; --muted: #98A3B8; --line: #243049; --field: #0D1322;
+    --accent: #7D97FF; --accent-ink: #0A0D18; --accent-soft: #18213D; --hero: #0F2A9C; --hero-ink: #FFFFFF; --hero-sub: #B4C3FF;
+    --up: #4CC79A; --up-soft: #12302A; --down: #EE7C74; --down-soft: #3A1D1D; --warn: #F0C46A; --warn-soft: #33290F;
+    --train: #6B7891; --text: #5CC6CC; --text-soft: #11302F; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0A0D18; --panel: #111727; --ink: #E8ECF5; --muted: #98A3B8; --line: #243049; --field: #0D1322;
+  --accent: #7D97FF; --accent-ink: #0A0D18; --accent-soft: #18213D; --hero: #0F2A9C; --hero-ink: #FFFFFF; --hero-sub: #B4C3FF;
+  --up: #4CC79A; --up-soft: #12302A; --down: #EE7C74; --down-soft: #3A1D1D; --warn: #F0C46A; --warn-soft: #33290F;
+  --train: #6B7891; --text: #5CC6CC; --text-soft: #11302F; color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-padding-top: 84px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.55 var(--sans); font-variant-numeric: tabular-nums; overflow-x: clip; }
+.wrap { max-width: 1200px; margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
+
+/* Header */
+.hero { background: var(--hero); color: var(--hero-ink); padding: 30px 0 26px; }
+.hero .course { font-size: 0.9rem; color: var(--hero-sub); margin: 0 0 4px; }
+.hero h1 { font: 700 2.6rem/1.05 var(--head); margin: 0; letter-spacing: -0.02em; }
+.hero p.lead { margin: 10px 0 0; color: var(--hero-sub); max-width: 70ch; font-size: 1rem; }
+.flow { margin-top: 22px; display: grid; gap: 8px; }
+.lane { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lane .lbl { width: 92px; flex: none; font-size: 0.78rem; color: var(--hero-sub); }
+.node { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.28); border-radius: 6px; padding: 5px 10px; font-size: 0.85rem; font-weight: 500; white-space: nowrap; }
+.node.t { background: rgba(92,214,220,.18); border-color: rgba(140,232,236,.55); }
+.node.a1 { background: rgba(255,160,150,.16); border-color: rgba(255,190,182,.55); }
+.node.out { background: #fff; color: #0F2A9C; border-color: #fff; font-weight: 600; }
+.arr { color: var(--hero-sub); font-size: 0.85rem; }
+
+/* Sticky run bar */
+.bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.bar .wrap { display: flex; align-items: center; gap: 14px; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; }
+.stages { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
+.stg { font: 500 0.78rem/1 var(--sans); padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--panel); cursor: default; }
+.stg.go { cursor: pointer; } .stg.go:hover { border-color: var(--accent); }
+.stg.run { border-color: var(--accent); color: var(--accent); font-weight: 600; box-shadow: 0 0 0 3px var(--accent-soft); }
+.stg.done { background: var(--up-soft); color: var(--up); border-color: transparent; }
+.stg.skip { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.stg.err { background: var(--down-soft); color: var(--down); border-color: transparent; }
+.status { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.progress { height: 6px; width: 140px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress div { height: 100%; width: 0; background: var(--accent); }
+#progtxt { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+
+main { padding-block: 26px 64px; }
+h2 { font: 600 1.25rem/1.25 var(--head); margin: 0 0 6px; letter-spacing: -0.01em; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+h2 .no { color: var(--accent); }
+h3 { font: 600 1rem/1.3 var(--head); margin: 18px 0 6px; }
+.hint { color: var(--muted); font-size: 0.88rem; margin: 0 0 12px; max-width: 82ch; }
+.stack { display: grid; gap: 18px; }
+.grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 18px; }
+@media (max-width: 860px) { .grid2 { grid-template-columns: minmax(0,1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; min-width: 0; box-shadow: 0 1px 2px rgba(11,18,32,.04); }
+.panel.text { border-left: 4px solid var(--text); }
+.panel.sum { border: 1.5px solid var(--accent); }
+.tag { display: inline-block; font: 600 0.72rem/1 var(--sans); padding: 4px 8px; border-radius: 5px; }
+.tag.num { background: var(--up-soft); color: var(--up); } .tag.txt { background: var(--text-soft); color: var(--text); }
+.tag.a1 { background: var(--down-soft); color: var(--down); } .tag.a2 { background: var(--warn-soft); color: var(--warn); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-weight: 600; font-size: 0.8rem; color: var(--muted); padding: 8px 10px; white-space: nowrap; border-bottom: 1.5px solid var(--line); background: var(--field); }
+td { padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+tbody tr:hover td { background: var(--accent-soft); }
+td.wrap { white-space: normal; min-width: 220px; }
+td.n, th.n { text-align: right; }
+tr.em td { font-weight: 600; }
+tr.dim td { color: var(--muted); }
+input[type="text"], input[type="password"], input[type="date"], select, textarea {
+  font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; width: 100%; min-width: 0; min-height: 38px; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+input.num { text-align: right; }
+input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button, .filebtn { font: inherit; cursor: pointer; border-radius: 8px; }
+.btn, .filebtn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 8px 14px; display: inline-block; font-weight: 500; }
+.btn:hover, .filebtn:hover { border-color: var(--accent); color: var(--accent); }
+.filebtn:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.btn-primary { background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); padding: 10px 20px; font-weight: 600; white-space: nowrap; }
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-primary:disabled { opacity: .55; cursor: wait; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 16px; margin: 0; min-width: 0; background: var(--field); }
+legend { font: 600 0.95rem var(--head); padding: 0 6px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.fields label, label.f { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); font-weight: 500; }
+.fields small, label.f small { font-size: 0.76rem; font-weight: 400; }
+.setgrid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; align-items: start; }
+.setcol { display: grid; gap: 16px; }
+@media (max-width: 980px) { .setgrid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } }
+@media (max-width: 640px) { .setgrid { grid-template-columns: minmax(0,1fr); } }
+.drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 8px; background: var(--field); }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px 20px; margin: 0; }
+.facts dt { font-size: 0.78rem; color: var(--muted); }
+.facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.facts .wide { grid-column: span 2; } .facts .wide dd { white-space: nowrap; }
+.msg { border-radius: 8px; padding: 10px 14px; margin: 12px 0 0; font-size: 0.92rem; }
+.msg.err { background: var(--down-soft); color: var(--down); }
+.msg.note { background: var(--warn-soft); color: var(--warn); }
+.msg.good { background: var(--up-soft); color: var(--up); }
+.delta.pos { color: var(--up); } .delta.neg { color: var(--down); }
+.sent { display: inline-flex; align-items: center; gap: 6px; }
+.sent .track { width: 60px; height: 6px; background: var(--line); border-radius: 3px; position: relative; overflow: hidden; }
+.sent .track i { position: absolute; top: 0; bottom: 0; }
+.pill { display: inline-block; font-weight: 600; font-size: 0.76rem; padding: 3px 9px; border-radius: 999px; }
+.pill.BUY { background: var(--up-soft); color: var(--up); } .pill.SELL { background: var(--down-soft); color: var(--down); }
+.mono, pre { font-family: var(--mono); font-size: 0.82rem; }
+pre { background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 0; overflow: auto; white-space: pre-wrap; line-height: 1.55; color: var(--ink); max-height: 460px; }
+textarea { font: 0.85rem/1.45 var(--mono); resize: vertical; min-height: 70px; }
+.totals, .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 14px 0 0; }
+.totals div, .kpis div { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.totals div span, .kpis div span { display: block; font-size: 0.78rem; color: var(--muted); }
+.totals div b { font: 600 1.25rem/1.3 var(--head); }
+.kpis div b { display: block; font: 700 1.7rem/1.15 var(--head); letter-spacing: -0.01em; }
+.kpis div small { color: var(--muted); font-size: 0.8rem; }
+.kpis div.hl { background: var(--accent-soft); border-color: transparent; }
+.cash { display: flex; align-items: center; gap: 10px; min-width: 200px; }
+.cash .track { flex: 1; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.cash .fill { height: 100%; background: var(--accent); border-radius: 4px; }
+.cash .amt { min-width: 92px; text-align: right; }
+.explain { font-size: 1.05rem; line-height: 1.7; margin: 0; }
+svg text { fill: var(--muted); font: 11.5px var(--sans); }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+.legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+details summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+.lossbox { min-height: 250px; }
+.ok { color: var(--up); font-weight: 600; } .bad { color: var(--down); font-weight: 600; }
+footer { padding: 28px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+footer h2 { color: var(--ink); }
+footer p { max-width: 86ch; }
+footer pre { color: var(--ink); background: var(--panel); margin-top: 12px; }
+@media (prefers-reduced-motion: no-preference) { .fill, .progress div { transition: width .3s ease; } .stg { transition: background .2s, color .2s; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="course">CS 4200 · Class Project</p>
+    <h1>Stock Trader</h1>
+    <p class="lead">A neural network predicts returns, an LLM reads the news, and the Assignment 1 planner finds the cheapest trades. The code computes every number; the LLM only handles words.</p>
+    <div class="flow" aria-label="Pipeline">
+      <div class="lane"><span class="lbl">Numbers path</span><span class="node">Price &amp; volume</span><span class="arr">→</span><span class="node">6 features</span><span class="arr">→</span><span class="node">Normalise</span><span class="arr">→</span><span class="node">Neural network</span><span class="arr">→</span><span class="node">Rank &amp; allocate</span><span class="arr">→</span><span class="node a1">A1 planner</span><span class="arr">→</span><span class="node out">Trade plan</span></div>
+      <div class="lane"><span class="lbl">Text path</span><span class="node t">News headlines</span><span class="arr">→</span><span class="node t">LLM sentiment</span><span class="arr">→ feeds the network &amp; ranking</span><span class="arr" style="margin-left:14px">Trade plan →</span><span class="node t">LLM explainer</span><span class="arr">→</span><span class="node out">Written plan</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="wrap">
+    <button class="btn-primary" type="button" id="run" disabled>Run the whole pipeline</button>
+    <div class="stages" id="stages" aria-label="Pipeline stages; click a finished stage to jump to it"></div>
+    <div class="status"><div class="progress" id="prog" hidden><div></div></div><span id="progtxt"></span></div>
+  </div>
+</div>
+
+<main class="wrap">
+  <div class="stack">
+    <section class="panel" id="s-load" aria-labelledby="h-load">
+      <h2 id="h-load"><span><span class="no">1.</span> Load data</span></h2>
+      <div class="grid2" style="margin-top:12px">
+        <div>
+          <h3 style="margin-top:0">Price &amp; volume history <span class="tag num">numbers</span></h3>
+          <p class="hint">CSV: date, symbol, close, volume.</p>
+          <div class="drop" id="dropPx">
+            <div class="row">
+              <label class="filebtn">Load price file…<input type="file" id="pxfile" accept=".csv,.txt,text/csv"></label>
+              <button class="btn" type="button" id="sample">Use sample data</button>
+            </div>
+            <span class="hint" style="margin:0" id="pxname">or drop a CSV here</span>
+          </div>
+          <div id="pxinfo" style="margin-top:14px"></div>
+        </div>
+        <div>
+          <h3 style="margin-top:0">News headlines <span class="tag txt">text</span></h3>
+          <p class="hint">CSV: symbol, published timestamp, headline.</p>
+          <div class="drop" id="dropNews">
+            <div class="row">
+              <label class="filebtn">Load news file…<input type="file" id="newsfile" accept=".csv,.txt,text/csv"></label>
+              <button class="btn" type="button" id="nonews">Run without news</button>
+            </div>
+            <span class="hint" style="margin:0" id="newsname">or drop a CSV here</span>
+          </div>
+          <div id="newsinfo" style="margin-top:14px"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="s-set" aria-labelledby="h-set">
+      <h2 id="h-set"><span><span class="no">2.</span> Settings</span></h2>
+      <div class="setgrid" style="margin-top:12px">
+        <fieldset>
+          <legend>Model</legend>
+          <div class="fields">
+            <label>Validation starts<input type="date" id="valStart"></label>
+            <label>Test starts<input type="date" id="testStart"></label>
+            <label>Hidden layers<input type="text" id="hidden" value="32, 16"></label>
+            <label>Learning rate<input type="text" class="num" id="lr" value="0.001" inputmode="decimal"></label>
+            <label>Epochs<input type="text" class="num" id="epochs" value="60" inputmode="numeric"></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Portfolio</legend>
+          <div class="fields">
+            <label>Cash ($)<input type="text" class="num" id="cash" value="10000" inputmode="decimal"></label>
+            <label>Fee per trade ($)<input type="text" class="num" id="fee" value="5" inputmode="decimal"></label>
+            <label>Stocks to pick<input type="text" class="num" id="topn" value="4" inputmode="numeric"></label>
+            <label>Sentiment weight<input type="text" class="num" id="wsent" value="0.5" inputmode="decimal"></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>LLM</legend>
+          <label style="display:flex;flex-direction:row;align-items:center;gap:8px;font-weight:600;color:var(--ink);margin-bottom:12px"><input type="checkbox" id="llmon" checked> Use the LLM</label>
+          <div class="fields">
+            <label>Provider<select id="llmsrc">
+              <option value="anthropic">Anthropic (Claude)</option>
+              <option value="gemini">Google Gemini (free tier)</option>
+              <option value="groq">Groq (free tier)</option>
+              <option value="ollama">Ollama (free, local)</option>
+              <option value="openai">OpenAI</option>
+              <option value="keyword">Keyword scorer (no API)</option>
+            </select></label>
+            <label>Model<input type="text" id="model" value="claude-haiku-4-5"></label>
+            <label style="grid-column:1/-1">API key<input type="password" id="apikey" autocomplete="off" placeholder="not saved; sent only to the provider"></label>
+          </div>
+          <div class="row" style="margin-top:12px"><button class="btn" type="button" id="llmtest">Test connection</button><span class="hint" style="margin:0" id="llmest"></span></div>
+          <div id="llmtestmsg"></div>
+          <p class="hint" style="margin:10px 0 0" id="llmhelp"></p>
+        </fieldset>
+      </div>
+      <details style="margin-top:16px" id="adv">
+        <summary>Advanced settings</summary>
+        <div class="setgrid" style="margin-top:12px">
+          <fieldset>
+            <legend>Training</legend>
+            <div class="fields">
+              <label>Batch size<input type="text" class="num" id="batch" value="64" inputmode="numeric"></label>
+              <label>Early-stop patience<input type="text" class="num" id="patience" value="10" inputmode="numeric"><small>epochs, 0 = off</small></label>
+              <label>Random seed<input type="text" class="num" id="seed" value="7" inputmode="numeric"></label>
+              <label>Forest trees<input type="text" class="num" id="trees" value="100" inputmode="numeric"></label>
+              <label>Forest max depth<input type="text" class="num" id="depth" value="8" inputmode="numeric"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>LLM usage</legend>
+            <div class="fields">
+              <label>Headlines per call<input type="text" class="num" id="batchsize" value="100" inputmode="numeric"><small>more = fewer calls</small></label>
+              <label>Candidates to score<input type="text" class="num" id="ncand" value="10" inputmode="numeric"><small>stocks sent to the LLM</small></label>
+              <label>Planner node limit<input type="text" class="num" id="limit" value="300000" inputmode="numeric"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Current holdings</legend>
+            <label class="f"><textarea id="holdings" spellcheck="false" placeholder="SYMBOL, shares (one per line)"></textarea>
+              <small>Unpicked holdings are sold. Add ", price" for a stock not in the price file.</small></label>
+          </fieldset>
+        </div>
+      </details>
+    </section>
+
+    <div id="results" class="stack" aria-live="polite"></div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p style="margin:0 0 10px">Ten automatic checks for leaks (future data, split order, training-only scaling, news timing) and for the network, the planner and offline mode.</p>
+    <button class="btn" type="button" id="selftest">Run self-tests</button>
+    <pre id="testout" hidden></pre>
+  </div>
+</footer>
+
+<script>
+"use strict";
+/* =====================================================================
+   Stock Trader core (Class Project). No libraries. Runs in the browser
+   and in Node (for testing).
+
+   Numeric path (this code owns every number):
+     prices -> 6 leak-free features -> train/val/test split with embargo
+     -> scaler fitted on training rows only -> feed-forward ANN (from
+     scratch, Adam, early stopping) -> expected 20-day return
+     -> rank & allocate -> Assignment 1 A* trade planner.
+   Text path (the LLM only reads words and returns scores / prose):
+     headlines published strictly before the decision date -> sentiment
+     score in [-1, 1] (+ one-line reason) ; finished plan -> paragraph.
+   ===================================================================== */
+
+const HORIZON = 20;      // label: return over the next 20 trading days
+const WARMUP = 50;       // first row needs 50 prior days (50-day MA)
+const NEWS_WINDOW = 10;  // sentiment looks at headlines from the last 10 trading days
+const NBINS = 64;        // forest buckets feature values for fast splits
+
+const FEATURES = [
+  { key: "ret5",    name: "ret5",         long: "5-day return",               desc: "close(t-1) / close(t-6) - 1" },
+  { key: "ret20",   name: "ret20",        long: "20-day return",              desc: "close(t-1) / close(t-21) - 1" },
+  { key: "px_ma50", name: "px/ma50",      long: "Price / 50-day MA",          desc: "close(t-1) / mean of closes t-50..t-1" },
+  { key: "ma20_50", name: "ma20/ma50",    long: "20-day MA / 50-day MA",      desc: "mean closes t-20..t-1 / mean closes t-50..t-1" },
+  { key: "vol_rat", name: "vol/avg20",    long: "Volume / 20-day avg volume", desc: "volume(t-1) / mean volume t-20..t-1" },
+  { key: "volat20", name: "volatility20", long: "20-day volatility",          desc: "std dev of daily returns t-20..t-1" },
+];
+const NF = FEATURES.length;          // 6 price features
+const NIN = NF + 1;                  // + LLM sentiment = 7 network inputs
+const INPUT_NAMES = FEATURES.map(f => f.name).concat(["sentiment"]);
+
+/* ----------------------------- RNG ---------------------------------- */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function gaussian(rng) { let u = 0; while (!u) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()); }
+
+/* ----------------------------- CSV ---------------------------------- */
+const dateCache = new Map();
+function normDate(raw) {
+  const s = String(raw).trim().replace(/^"|"$/g, "");
+  const hit = dateCache.get(s);
+  if (hit !== undefined) return hit;
+  let out = null, m;
+  if ((m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/.exec(s))) out = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(s))) {
+    let y = m[3]; if (y.length === 2) y = (Number(y) > 50 ? "19" : "20") + y;
+    out = `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+  } else if ((m = /^(\d{4})(\d{2})(\d{2})$/.exec(s))) out = `${m[1]}-${m[2]}-${m[3]}`;
+  else { const t = Date.parse(s); if (!isNaN(t)) out = new Date(t).toISOString().slice(0, 10); }
+  dateCache.set(s, out);
+  return out;
+}
+function splitLine(line, delim) {
+  if (line.indexOf('"') < 0) return line.split(delim);
+  const out = []; let cur = "", q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+    else if (ch === delim && !q) { out.push(cur); cur = ""; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+function readHeader(text) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  const lines = text.split(/\r?\n/);
+  let h = 0; while (h < lines.length && !lines[h].trim()) h++;
+  if (h >= lines.length) throw new Error("The file is empty.");
+  const first = lines[h];
+  const delim = [",", ";", "\t"].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+  const head = splitLine(first, delim).map(c => c.trim().replace(/^"|"$/g, "").toLowerCase().replace(/[\s_.]+/g, ""));
+  const find = names => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
+  return { lines, h, delim, head, find };
+}
+
+// Long format: one row per (date, stock); e.g. Kaggle all_stocks_5yr.csv.
+function parsePriceCSV(text) {
+  const { lines, h, delim, head, find } = readHeader(text);
+  const cDate = find(["date", "timestamp", "day", "datetime"]);
+  const cSym = find(["symbol", "ticker", "name", "stock", "code", "tic"]);
+  const cClose = find(["adjclose", "adjustedclose", "close", "closeprice", "price", "last"]);
+  const cVol = find(["volume", "vol"]);
+  const missing = [];
+  if (cDate < 0) missing.push("date"); if (cSym < 0) missing.push("symbol (or ticker / Name)");
+  if (cClose < 0) missing.push("close"); if (cVol < 0) missing.push("volume");
+  if (missing.length) throw new Error(`Price file: couldn't find these columns: ${missing.join(", ")}. Found: ${head.join(", ")}.`);
+  const bySym = new Map(); let rows = 0, skipped = 0;
+  for (let k = h + 1; k < lines.length; k++) {
+    const line = lines[k]; if (!line) continue;
+    const c = splitLine(line, delim);
+    const d = normDate(c[cDate] || ""), sym = (c[cSym] || "").trim().replace(/^"|"$/g, "").toUpperCase();
+    const close = parseFloat(c[cClose]), vol = parseFloat(c[cVol]);
+    if (!d || !sym || !(close > 0) || !(vol >= 0)) { skipped++; continue; }
+    let a = bySym.get(sym); if (!a) bySym.set(sym, a = []);
+    a.push([d, close, vol]); rows++;
+  }
+  if (!rows) throw new Error("Price file: no usable rows (need a date, symbol, positive close and volume on each row).");
+  const cal = new Set(), stocks = [];
+  for (const [symbol, a] of bySym) {
+    a.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+    const dates = [], close = [], vol = [];
+    for (const r of a) {
+      if (dates.length && dates[dates.length - 1] === r[0]) { close[close.length - 1] = r[1]; vol[vol.length - 1] = r[2]; continue; }
+      dates.push(r[0]); close.push(r[1]); vol.push(r[2]); cal.add(r[0]);
+    }
+    stocks.push({ symbol, dates, close: Float64Array.from(close), vol: Float64Array.from(vol) });
+  }
+  stocks.sort((x, y) => (x.symbol < y.symbol ? -1 : 1));
+  return { stocks, calendar: [...cal].sort(), rows, skipped };
+}
+
+// News: one headline per row with a symbol and a publication timestamp.
+function parseNewsCSV(text) {
+  const { lines, h, delim, head, find } = readHeader(text);
+  const cSym = find(["symbol", "ticker", "stock", "name", "code", "tic"]);
+  const cTime = find(["published", "publishedat", "datetime", "timestamp", "date", "time", "pubdate"]);
+  const cText = find(["headline", "title", "text", "summary"]);
+  const missing = [];
+  if (cSym < 0) missing.push("symbol (or ticker / stock)"); if (cTime < 0) missing.push("published (or date / timestamp)");
+  if (cText < 0) missing.push("headline (or title)");
+  if (missing.length) throw new Error(`News file: couldn't find these columns: ${missing.join(", ")}. Found: ${head.join(", ")}.`);
+  const items = []; let skipped = 0;
+  for (let k = h + 1; k < lines.length; k++) {
+    const line = lines[k]; if (!line.trim()) continue;
+    const c = splitLine(line, delim);
+    const ts = (c[cTime] || "").trim().replace(/^"|"$/g, "");
+    const date = normDate(ts), symbol = (c[cSym] || "").trim().replace(/^"|"$/g, "").toUpperCase();
+    const headline = (c[cText] || "").trim().replace(/^"|"$/g, "").replace(/\s+/g, " ");
+    if (!date || !symbol || !headline) { skipped++; continue; }
+    items.push({ id: items.length, symbol, date, ts, headline });
+  }
+  if (!items.length) throw new Error("News file: no usable rows (need a symbol, a timestamp and a headline on each row).");
+  items.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
+  items.forEach((x, i) => x.id = i);
+  const bySym = new Map();
+  for (const x of items) { let a = bySym.get(x.symbol); if (!a) bySym.set(x.symbol, a = []); a.push(x); }
+  return { items, bySym, skipped };
+}
+
+/* ------------------------ Features & labels -------------------------- */
+// Row for (stock, date t): every feature uses days strictly before t.
+// Label: the actual return from close(t) to close(t+20), a decimal.
+function buildDataset(data) {
+  const { stocks, calendar } = data;
+  const dIdx = new Map(calendar.map((d, i) => [d, i]));
+  const X = [], date = [], sym = [], fwd = [], tIdx = [];
+  for (let s = 0; s < stocks.length; s++) {
+    const { close: c, vol: v, dates } = stocks[s], n = c.length;
+    if (n <= WARMUP) continue;
+    const P = new Float64Array(n + 1), V = new Float64Array(n + 1), R = new Float64Array(n + 1), R2 = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) {
+      const r = i ? c[i] / c[i - 1] - 1 : 0;
+      P[i + 1] = P[i] + c[i]; V[i + 1] = V[i] + v[i]; R[i + 1] = R[i] + r; R2[i + 1] = R2[i] + r * r;
+    }
+    for (let i = WARMUP; i < n; i++) {
+      const c1 = c[i - 1];                          // windows [a, i) = rows a..i-1, all before t
+      const ma50 = (P[i] - P[i - 50]) / 50, ma20 = (P[i] - P[i - 20]) / 20;
+      const vavg = (V[i] - V[i - 20]) / 20;
+      const S = R[i] - R[i - 20], S2 = R2[i] - R2[i - 20];
+      const f = [
+        c1 / c[i - 6] - 1,
+        c1 / c[i - 21] - 1,
+        c1 / ma50,
+        ma20 / ma50,
+        vavg > 0 ? v[i - 1] / vavg : NaN,
+        Math.sqrt(Math.max(0, (S2 - S * S / 20) / 19)),
+      ];
+      if (!f.every(Number.isFinite)) continue;
+      X.push(f); date.push(dIdx.get(dates[i])); sym.push(s); tIdx.push(i);
+      fwd.push(i + HORIZON < n ? c[i + HORIZON] / c[i] - 1 : NaN);
+    }
+  }
+  const n = X.length, flat = new Float64Array(n * NF);
+  for (let k = 0; k < n; k++) for (let f = 0; f < NF; f++) flat[k * NF + f] = X[k][f];
+  return {
+    n, X: flat, date: Int32Array.from(date), sym: Int32Array.from(sym), t: Int32Array.from(tIdx),
+    fwd: Float64Array.from(fwd), sent: new Float64Array(n), calendar, stocks,
+  };
+}
+
+/* ----------------------------- Split -------------------------------- */
+// |<--- TRAIN --->|<-20d->|<-- VAL -->|<-20d->|<--- TEST --->|  + final date (unlabelled)
+function splitByDate(ds, valStart, testStart) {
+  const cal = ds.calendar;
+  const v = cal.findIndex(d => d >= valStart), s = cal.findIndex(d => d >= testStart);
+  if (v < 0 || s < 0) throw new Error(`Split dates must be on or before the last date in the data (${cal[cal.length - 1]}).`);
+  if (s - v < HORIZON + 20) throw new Error(`The test start must come at least ${HORIZON + 20} trading days after the validation start (a ${HORIZON}-day embargo plus some validation days).`);
+  const trainEnd = v - HORIZON, valEnd = s - HORIZON;
+  const train = [], val = [], test = [], latest = [];
+  let lastDate = -1;
+  for (let k = 0; k < ds.n; k++) if (ds.date[k] > lastDate) lastDate = ds.date[k];
+  for (let k = 0; k < ds.n; k++) {
+    const d = ds.date[k], lab = Number.isFinite(ds.fwd[k]);
+    if (lab && d < trainEnd) train.push(k);
+    else if (lab && d >= v && d < valEnd) val.push(k);
+    else if (lab && d >= s) test.push(k);
+    if (d === lastDate) latest.push(k);
+  }
+  if (train.length < 200) throw new Error("Too few training rows before the validation start. Pick a later date.");
+  if (val.length < 50) throw new Error("Too few validation rows. Move the validation start earlier or the test start later.");
+  if (test.length < 50) throw new Error("Too few labelled test rows. Pick an earlier test start (the last 20 trading days have no label yet).");
+  const range = idx => { let lo = Infinity, hi = -1; for (const k of idx) { const d = ds.date[k]; if (d < lo) lo = d; if (d > hi) hi = d; } return [cal[lo], cal[hi]]; };
+  return {
+    train: Int32Array.from(train), val: Int32Array.from(val), test: Int32Array.from(test), latest: Int32Array.from(latest),
+    trainRange: range(train), gap1: [cal[Math.max(0, trainEnd)], cal[v - 1]], valRange: range(val),
+    gap2: [cal[valEnd], cal[s - 1]], testRange: range(test), latestDate: cal[lastDate], lastDateIdx: lastDate,
+    valIdx: v, testIdx: s,
+  };
+}
+
+/* ------------------------ News -> sentiment feature ------------------ */
+// Headlines for one symbol whose publication DATE is strictly before
+// decisionDate and on/after windowStart. A headline published on the
+// decision day itself (even before the open) is already the future.
+function headlinesBefore(list, windowStart, decisionDate) {
+  if (!list) return [];
+  const out = [];
+  let lo = 0, hi = list.length;                     // first index with date >= windowStart
+  while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].date < windowStart) lo = m + 1; else hi = m; }
+  for (let i = lo; i < list.length && list[i].date < decisionDate; i++) out.push(list[i]);
+  for (const x of out) if (!(x.date < decisionDate)) throw new Error(`News leak: headline dated ${x.date} used for decision date ${decisionDate}`);
+  return out;
+}
+function windowStartFor(cal, d) { return cal[Math.max(0, d - NEWS_WINDOW)]; }
+
+// Feature #7 for every row: mean score of that stock's headlines from the
+// NEWS_WINDOW trading days before the row's date (0 when there are none).
+function fillSentimentFeature(ds, news, scores) {
+  const cal = ds.calendar; let withNews = 0;
+  for (let k = 0; k < ds.n; k++) {
+    const d = ds.date[k], list = news ? news.bySym.get(ds.stocks[ds.sym[k]].symbol) : null;
+    const hs = headlinesBefore(list, windowStartFor(cal, d), cal[d]);
+    let s = 0;
+    for (const x of hs) s += scores[x.id] || 0;
+    ds.sent[k] = hs.length ? s / hs.length : 0;
+    if (hs.length) withNews++;
+  }
+  return withNews;
+}
+
+/* ------------------------ Normalise (training rows only) ------------- */
+function inputMatrix(ds, rows, zeroSent) {
+  const n = rows.length, M = new Float64Array(n * NIN);
+  for (let j = 0; j < n; j++) {
+    const k = rows[j];
+    for (let f = 0; f < NF; f++) M[j * NIN + f] = ds.X[k * NF + f];
+    M[j * NIN + NF] = zeroSent ? 0 : ds.sent[k];
+  }
+  return M;
+}
+function fitScaler(M, n, nf) {
+  const mu = new Float64Array(nf), sd = new Float64Array(nf);
+  for (let j = 0; j < n; j++) for (let f = 0; f < nf; f++) mu[f] += M[j * nf + f];
+  for (let f = 0; f < nf; f++) mu[f] /= n;
+  for (let j = 0; j < n; j++) for (let f = 0; f < nf; f++) { const d = M[j * nf + f] - mu[f]; sd[f] += d * d; }
+  for (let f = 0; f < nf; f++) { sd[f] = Math.sqrt(sd[f] / Math.max(1, n - 1)); if (!(sd[f] > 1e-12)) sd[f] = 1; }
+  return { mu, sd };
+}
+const CLIP = 6;   // scaled values beyond ±6 sd are clipped (fat-tailed returns, volume spikes)
+function applyScaler(M, n, nf, sc) {
+  const out = new Float64Array(n * nf);
+  for (let j = 0; j < n; j++) for (let f = 0; f < nf; f++) {
+    const z = (M[j * nf + f] - sc.mu[f]) / sc.sd[f];
+    out[j * nf + f] = z > CLIP ? CLIP : z < -CLIP ? -CLIP : z;
+  }
+  return out;
+}
+function columnMeans(M, n, nf) {
+  const m = new Float64Array(nf);
+  for (let j = 0; j < n; j++) for (let f = 0; f < nf; f++) m[f] += M[j * nf + f];
+  for (let f = 0; f < nf; f++) m[f] /= Math.max(1, n);
+  return m;
+}
+
+/* ------------------------ Feed-forward ANN (from scratch) ------------- */
+function parseLayers(text) {
+  const parts = String(text).split(/[,\s]+/).filter(Boolean).map(Number);
+  if (!parts.length || parts.length > 4 || !parts.every(x => Number.isInteger(x) && x >= 1 && x <= 512))
+    throw new Error("Hidden layers: give 1 to 4 whole numbers between 1 and 512, e.g. 32, 16.");
+  return parts;
+}
+function createMLP(sizes, rng) {
+  const W = [], b = [];
+  for (let l = 0; l < sizes.length - 1; l++) {
+    const nin = sizes[l], nout = sizes[l + 1], last = l === sizes.length - 2;
+    const s = Math.sqrt((last ? 1 : 2) / nin);          // He init for ReLU layers
+    const w = new Float64Array(nin * nout);
+    for (let i = 0; i < w.length; i++) w[i] = gaussian(rng) * s;
+    W.push(w); b.push(new Float64Array(nout));
+  }
+  return { sizes: sizes.slice(), W, b };
+}
+function cloneMLP(net) { return { sizes: net.sizes.slice(), W: net.W.map(w => w.slice()), b: net.b.map(x => x.slice()) }; }
+function nParams(net) { return net.W.reduce((s, w) => s + w.length, 0) + net.b.reduce((s, x) => s + x.length, 0); }
+
+// acts[0] = input, acts[l+1] = ReLU(W a + b) (linear on the last layer)
+function forwardInto(net, X, j, acts) {
+  const L = net.W.length, nin0 = net.sizes[0], a0 = acts[0];
+  for (let i = 0; i < nin0; i++) a0[i] = X[j * nin0 + i];
+  for (let l = 0; l < L; l++) {
+    const nin = net.sizes[l], nout = net.sizes[l + 1], w = net.W[l], bb = net.b[l], ain = acts[l], aout = acts[l + 1];
+    const last = l === L - 1;
+    for (let o = 0; o < nout; o++) {
+      let z = bb[o]; const off = o * nin;
+      for (let i = 0; i < nin; i++) z += w[off + i] * ain[i];
+      aout[o] = last ? z : (z > 0 ? z : 0);
+    }
+  }
+  return acts[L][0];
+}
+function makeActs(net) { return net.sizes.map(n => new Float64Array(n)); }
+function predictMLP(net, X, n) {
+  const acts = makeActs(net), out = new Float64Array(n);
+  for (let j = 0; j < n; j++) out[j] = forwardInto(net, X, j, acts);
+  return out;
+}
+function mseOf(pred, y) { let s = 0; for (let j = 0; j < y.length; j++) { const d = pred[j] - y[j]; s += d * d; } return s / y.length; }
+
+// Backprop one sample, adding dLoss/dparam * scale into grads. Returns output.
+function backpropInto(net, X, j, yj, scale, acts, deltas, gW, gb) {
+  const out = forwardInto(net, X, j, acts), L = net.W.length;
+  deltas[L][0] = 2 * (out - yj) * scale;                 // d(MSE)/d(output)
+  for (let l = L - 1; l >= 0; l--) {
+    const nin = net.sizes[l], nout = net.sizes[l + 1], w = net.W[l], ain = acts[l], dout = deltas[l + 1], gw = gW[l], g = gb[l];
+    const din = deltas[l];
+    if (l > 0) din.fill(0);
+    for (let o = 0; o < nout; o++) {
+      const d = dout[o]; if (d === 0) continue;
+      g[o] += d; const off = o * nin;
+      for (let i = 0; i < nin; i++) { gw[off + i] += d * ain[i]; if (l > 0) din[i] += w[off + i] * d; }
+    }
+    if (l > 0) for (let i = 0; i < nin; i++) if (ain[i] <= 0) din[i] = 0;   // ReLU'
+  }
+  return out;
+}
+
+// Generator: yields after every epoch with the losses so far, so a GUI can
+// draw the curves live. Early stopping on validation; restores the best epoch.
+// y is scaled (y - ymean) / ystd inside; losses are reported in raw return units.
+function* trainMLP(Xtr, ytrRaw, Xva, yvaRaw, opt) {
+  const rng = mulberry32(opt.seed >>> 0);
+  const nTr = ytrRaw.length, nVa = yvaRaw.length;
+  let ym = 0; for (const v of ytrRaw) ym += v; ym /= nTr;
+  let ys = 0; for (const v of ytrRaw) ys += (v - ym) ** 2; ys = Math.sqrt(ys / Math.max(1, nTr - 1)) || 1;
+  const ytr = ytrRaw.map(v => (v - ym) / ys), yva = yvaRaw.map(v => (v - ym) / ys);
+  const net = createMLP([NIN, ...opt.hidden, 1], rng);
+  const L = net.W.length;
+  const acts = makeActs(net), deltas = makeActs(net);
+  const gW = net.W.map(w => new Float64Array(w.length)), gb = net.b.map(x => new Float64Array(x.length));
+  const mW = net.W.map(w => new Float64Array(w.length)), vW = net.W.map(w => new Float64Array(w.length));
+  const mb = net.b.map(x => new Float64Array(x.length)), vb = net.b.map(x => new Float64Array(x.length));
+  const B1 = 0.9, B2 = 0.999, EPS = 1e-8, lr = opt.lr, bs = Math.max(1, opt.batch | 0);
+  const order = new Int32Array(nTr); for (let j = 0; j < nTr; j++) order[j] = j;
+  const history = []; let best = Infinity, bestNet = cloneMLP(net), bestEpoch = 0, since = 0, step = 0, stopped = false;
+  const evalLoss = (X, y) => mseOf(predictMLP(net, X, y.length), y) * ys * ys;
+  history.push({ epoch: 0, train: evalLoss(Xtr, ytr), val: evalLoss(Xva, yva) });
+  for (let ep = 1; ep <= opt.epochs; ep++) {
+    for (let j = nTr - 1; j > 0; j--) { const r = Math.floor(rng() * (j + 1)); const t = order[j]; order[j] = order[r]; order[r] = t; }
+    for (let a = 0; a < nTr; a += bs) {
+      const e = Math.min(nTr, a + bs), scale = 1 / (e - a);
+      for (let l = 0; l < L; l++) { gW[l].fill(0); gb[l].fill(0); }
+      for (let q = a; q < e; q++) { const j = order[q]; backpropInto(net, Xtr, j, ytr[j], scale, acts, deltas, gW, gb); }
+      step++;
+      const c1 = 1 - Math.pow(B1, step), c2 = 1 - Math.pow(B2, step);
+      for (let l = 0; l < L; l++) {
+        for (const [p, g, m, v] of [[net.W[l], gW[l], mW[l], vW[l]], [net.b[l], gb[l], mb[l], vb[l]]]) {
+          for (let i = 0; i < p.length; i++) {
+            m[i] = B1 * m[i] + (1 - B1) * g[i];
+            v[i] = B2 * v[i] + (1 - B2) * g[i] * g[i];
+            p[i] -= lr * (m[i] / c1) / (Math.sqrt(v[i] / c2) + EPS);
+          }
+        }
+      }
+    }
+    const tr = evalLoss(Xtr, ytr), va = evalLoss(Xva, yva);
+    if (!Number.isFinite(tr)) throw new Error("Training diverged (loss became infinite). Lower the learning rate.");
+    history.push({ epoch: ep, train: tr, val: va });
+    if (va < best - 1e-12) { best = va; bestNet = cloneMLP(net); bestEpoch = ep; since = 0; } else since++;
+    yield { epoch: ep, epochs: opt.epochs, history, bestEpoch };
+    if (opt.patience > 0 && since >= opt.patience) { stopped = true; break; }
+  }
+  const final = bestNet;
+  return {
+    net: final, history, bestEpoch, stoppedEarly: stopped, ymean: ym, ystd: ys, params: nParams(final),
+    predict: (X, n) => predictMLP(final, X, n).map(v => v * ys + ym),
+  };
+}
+
+/* ------------------------ Assignment 2 random forest ----------------- */
+// Same algorithm as Assignment 2 (Gini splits on bucketed features,
+// bootstrap, random feature subsets), trained on the direction label.
+function makeBins(M, nf, n, rng) {
+  const thr = [], m = Math.min(n, 200000);
+  for (let f = 0; f < nf; f++) {
+    const vals = new Float64Array(m);
+    for (let j = 0; j < m; j++) vals[j] = M[(m === n ? j : Math.floor(rng() * n)) * nf + f];
+    vals.sort();
+    const t = [];
+    for (let b = 1; b < NBINS; b++) { const v = vals[Math.min(m - 1, Math.floor(b * m / NBINS))]; if (!t.length || v > t[t.length - 1]) t.push(v); }
+    t.pop(); thr.push(Float64Array.from(t));
+  }
+  return thr;
+}
+function binMatrix(M, nf, n, thr) {
+  const Xb = new Uint8Array(nf * n);
+  for (let f = 0; f < nf; f++) {
+    const t = thr[f], base = f * n;
+    for (let j = 0; j < n; j++) {
+      const v = M[j * nf + f]; let lo = 0, hi = t.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (v <= t[mid]) hi = mid; else lo = mid + 1; }
+      Xb[base + j] = lo;
+    }
+  }
+  return Xb;
+}
+function buildTree(Xb, nf, y, n, idx, opt, rng) {
+  const feat = [-1], bin = [0], left = [-1], right = [-1], val = [0];
+  const maxDepth = opt.maxDepth > 0 ? opt.maxDepth : 1e9, minLeaf = Math.max(1, opt.minLeaf | 0), mtry = Math.min(nf, opt.mtry);
+  const cnt = new Float64Array(NBINS), pos = new Float64Array(NBINS), order = [];
+  for (let f = 0; f < nf; f++) order.push(f);
+  const stack = [[0, idx.length, 0, 0]];
+  while (stack.length) {
+    const [a, b, depth, node] = stack.pop();
+    const N = b - a; let P = 0;
+    for (let k = a; k < b; k++) P += y[idx[k]];
+    val[node] = P / N;
+    if (depth >= maxDepth || N < 2 * minLeaf || P === 0 || P === N) continue;
+    const parentImp = 2 * P * (N - P) / N;
+    let bestImp = parentImp - 1e-9, bestF = -1, bestB = -1;
+    for (let j = 0; j < mtry; j++) { const r = j + Math.floor(rng() * (nf - j)); const t = order[j]; order[j] = order[r]; order[r] = t; }
+    for (let j = 0; j < mtry; j++) {
+      const f = order[j], base = f * n;
+      cnt.fill(0); pos.fill(0);
+      for (let k = a; k < b; k++) { const i = idx[k], v = Xb[base + i]; cnt[v]++; pos[v] += y[i]; }
+      let ln = 0, lp = 0;
+      for (let v = 0; v < NBINS - 1; v++) {
+        if (!cnt[v]) continue;
+        ln += cnt[v]; lp += pos[v];
+        if (ln < minLeaf) continue;
+        const rn = N - ln; if (rn < minLeaf) break;
+        const rp = P - lp, imp = 2 * (lp * (ln - lp) / ln + rp * (rn - rp) / rn);
+        if (imp < bestImp) { bestImp = imp; bestF = f; bestB = v; }
+      }
+    }
+    if (bestF < 0) continue;
+    const base = bestF * n; let i = a, k = b - 1;
+    while (i <= k) { if (Xb[base + idx[i]] <= bestB) i++; else { const t = idx[i]; idx[i] = idx[k]; idx[k] = t; k--; } }
+    const L = feat.length, R = L + 1;
+    feat[node] = bestF; bin[node] = bestB; left[node] = L; right[node] = R;
+    feat.push(-1, -1); bin.push(0, 0); left.push(-1, -1); right.push(-1, -1); val.push(0, 0);
+    stack.push([i, b, depth + 1, R], [a, i, depth + 1, L]);
+  }
+  return { feat: Int16Array.from(feat), bin: Uint8Array.from(bin), left: Int32Array.from(left), right: Int32Array.from(right), val: Float64Array.from(val) };
+}
+function treeAddInto(tree, Xb, n, out) {
+  const { feat, bin, left, right, val } = tree;
+  for (let j = 0; j < n; j++) { let nd = 0; while (feat[nd] >= 0) nd = Xb[feat[nd] * n + j] <= bin[nd] ? left[nd] : right[nd]; out[j] += val[nd]; }
+}
+// Generator; yields per tree. Returns P(up) for each matrix in `evalSets`.
+function* trainForest(Mtr, ytrDir, nf, evalSets, opt) {
+  const rng = mulberry32(opt.seed >>> 0), nTr = ytrDir.length;
+  const thr = makeBins(Mtr, nf, nTr, rng);
+  const XbTr = binMatrix(Mtr, nf, nTr, thr);
+  const sets = evalSets.map(([M, n]) => ({ Xb: binMatrix(M, nf, n, thr), n, sum: new Float64Array(n) }));
+  const trSum = new Float64Array(nTr), idx = new Int32Array(nTr);
+  const mtry = opt.mtry || Math.max(1, Math.round(Math.sqrt(nf)));
+  for (let t = 1; t <= opt.trees; t++) {
+    for (let j = 0; j < nTr; j++) idx[j] = Math.floor(rng() * nTr);
+    const tree = buildTree(XbTr, nf, ytrDir, nTr, idx, { maxDepth: opt.maxDepth, minLeaf: opt.minLeaf, mtry }, rng);
+    treeAddInto(tree, XbTr, nTr, trSum);
+    for (const s of sets) treeAddInto(tree, s.Xb, s.n, s.sum);
+    yield { tree: t, trees: opt.trees };
+  }
+  return { train: trSum.map(v => v / opt.trees), probs: sets.map(s => s.sum.map(v => v / opt.trees)) };
+}
+
+/* ------------------------ Evaluation --------------------------------- */
+// score > 0 means "predict up". y is the actual forward return.
+function dirAccuracy(score, y) { let c = 0; for (let j = 0; j < y.length; j++) c += ((score[j] > 0) === (y[j] > 0)); return c / y.length; }
+function regressionStats(pred, y, trainMean) {
+  let sse = 0, sst = 0, mp = 0, my = 0;
+  for (let j = 0; j < y.length; j++) { sse += (pred[j] - y[j]) ** 2; sst += (y[j] - trainMean) ** 2; mp += pred[j]; my += y[j]; }
+  mp /= y.length; my /= y.length;
+  let cov = 0, vp = 0, vy = 0;
+  for (let j = 0; j < y.length; j++) { cov += (pred[j] - mp) * (y[j] - my); vp += (pred[j] - mp) ** 2; vy += (y[j] - my) ** 2; }
+  return { mse: sse / y.length, r2: 1 - sse / sst, corr: vp > 0 && vy > 0 ? cov / Math.sqrt(vp * vy) : 0 };
+}
+// For every test date: average realised return of the N highest-scored stocks vs all stocks.
+function topNCheck(ds, rows, score, N) {
+  const byDate = new Map();
+  for (let j = 0; j < rows.length; j++) { const k = rows[j], d = ds.date[k]; let a = byDate.get(d); if (!a) byDate.set(d, a = []); a.push([score[j], ds.fwd[k]]); }
+  let days = 0, pr = 0, pn = 0, ar = 0, an = 0;
+  for (const a of byDate.values()) {
+    if (a.length < 2 * N) continue;
+    a.sort((x, y) => y[0] - x[0]); days++;
+    for (let i = 0; i < N; i++) { pr += a[i][1]; pn++; }
+    for (const r of a) { ar += r[1]; an++; }
+  }
+  return days ? { days, pick: pr / pn, all: ar / an } : null;
+}
+
+/* ------------------------ LLM (text path only) ---------------------- */
+const POS_WORDS = ["raise", "raises", "beat", "beats", "record", "upgrade", "upgrades", "wins", "win", "approval", "buyback", "growth", "surge", "jumps", "strong", "expands", "higher", "dividend", "partnership", "profit", "outperform", "boost", "gains", "tops"];
+const NEG_WORDS = ["cut", "cuts", "miss", "misses", "recall", "recalls", "lawsuit", "downgrade", "downgrades", "probe", "resigns", "warns", "strike", "loss", "losses", "fraud", "decline", "falls", "plunge", "weak", "investigation", "disruption", "layoffs", "fine", "delay", "slump", "lower", "against"];
+function keywordScore(h) {
+  const w = h.toLowerCase().match(/[a-z]+/g) || [];
+  let p = 0, n = 0;
+  for (const x of w) { if (POS_WORDS.includes(x)) p++; if (NEG_WORDS.includes(x)) n++; }
+  return p + n ? (p - n) / (p + n) * Math.min(1, 0.5 + 0.25 * (p + n)) : 0;
+}
+const clamp1 = v => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
+function extractJSON(text) {
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("no JSON object in reply");
+  return JSON.parse(text.slice(a, b + 1));
+}
+// Providers that speak the OpenAI chat-completions format. Gemini and Groq have
+// free tiers (sign-up, no card); Ollama runs a model on your own computer, free.
+const OPENAI_STYLE = {
+  openai: { base: "https://api.openai.com/v1", key: true },
+  gemini: { base: "https://generativelanguage.googleapis.com/v1beta/openai", key: true },
+  groq:   { base: "https://api.groq.com/openai/v1", key: true },
+  ollama: { base: "http://localhost:11434/v1", key: false },
+};
+const needsKey = provider => provider === "anthropic" || !!(OPENAI_STYLE[provider] || {}).key;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const errText = (body, status) => { const b = Array.isArray(body) ? body[0] : body; return (b && b.error && (b.error.message || b.error)) || `HTTP ${status}`; };
+async function callLLM(cfg, prompt, maxTokens) {
+  if (needsKey(cfg.provider) && !cfg.key) throw new Error("no API key");
+  if (cfg.halt) throw new Error(cfg.halt);           // quota already used up this run: don't spend more calls
+  for (let attempt = 0; ; attempt++) {
+    let res, body, text;
+    const os = OPENAI_STYLE[cfg.provider];
+    if (os) {
+      const headers = { "content-type": "application/json" };
+      if (cfg.key) headers.authorization = `Bearer ${cfg.key}`;
+      const req = { model: cfg.model, temperature: 0, max_tokens: Math.max(maxTokens, 3000), messages: [{ role: "user", content: prompt }] };
+      if (cfg.provider === "gemini" || /gpt-oss/i.test(cfg.model)) req.reasoning_effort = "low";   // reasoning models: keep the thinking short
+      res = await fetch(`${os.base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(req) });
+      body = await res.json().catch(() => ({}));
+      if (res.ok) text = body.choices?.[0]?.message?.content || "";
+    } else {
+      res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": cfg.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+        body: JSON.stringify({ model: cfg.model, max_tokens: maxTokens, temperature: 0, messages: [{ role: "user", content: prompt }] }),
+      });
+      body = await res.json().catch(() => ({}));
+      if (res.ok) text = (body.content || []).map(c => c.text || "").join("");
+    }
+    if (res.ok) return String(text).replace(/<think>[\s\S]*?<\/think>/g, "").trim();   // some free models print their reasoning
+    const msg = String(errText(body, res.status));
+    if (res.status === 404 || /does not exist|model_not_found|not found for API|decommissioned|no longer supported|do not have access to/i.test(msg)) {
+      cfg.halt = `Model "${cfg.model}" isn't available to this key. Use Test connection to see the models you can use.`;
+      throw new Error(msg);
+    }
+    if (res.status === 429 || res.status === 503) {
+      const ra = Number(res.headers && res.headers.get ? res.headers.get("retry-after") : NaN);
+      const hours = /retry in \d+h|per day|daily|PerDay|exceeded your current quota/i.test(msg) || ra > 120;
+      if (hours) {                                    // a daily quota: waiting won't help, stop calling for this run
+        cfg.halt = "Daily quota used up: " + msg.split(/\. |\n/)[0];
+        throw new Error(msg);
+      }
+      if (attempt < 4) {                             // a per-minute limit: wait and retry
+        await sleep(Number.isFinite(ra) && ra > 0 ? ra * 1000 : 4000 * (attempt + 1));
+        continue;
+      }
+    }
+    throw new Error(msg);
+  }
+}
+
+// Ask the provider which models this key can use (all four OpenAI-style APIs and Anthropic list them).
+async function listModels(cfg) {
+  const os = OPENAI_STYLE[cfg.provider];
+  const res = os
+    ? await fetch(`${os.base}/models`, { headers: cfg.key ? { authorization: `Bearer ${cfg.key}` } : {} })
+    : await fetch("https://api.anthropic.com/v1/models?limit=100", { headers: { "x-api-key": cfg.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(String(errText(body, res.status)));
+  return (body.data || body.models || []).map(m => String(m.id || m.name || "").replace(/^models\//, ""))
+    .filter(id => id && !/whisper|tts|guard|embed|audio|image|vision-only|moderation|transcri|speech|imagen|veo|aqa/i.test(id)).sort();
+}
+
+// Bulk scoring for the training feature: many headlines per call.
+const BATCH = 100;   // default headlines per call; settable in the GUI
+function batchPrompt(items) {
+  return `You score financial news sentiment.
+
+For each numbered headline, give one score from -1.0 (clearly bad news for that company's stock) to 1.0 (clearly good news). Use 0 for neutral or unclear.
+
+${items.map((x, i) => ` ${i + 1}. [${x.symbol}] "${x.headline.replace(/"/g, "'")}"`).join("\n")}
+
+Return JSON only, one score per headline number (1 to ${items.length}):
+{"scores": {"1": <score>, "2": <score>, ...}}`;
+}
+const cacheKey = (cfg, h) => `${cfg.provider}|${cfg.model}|${h}`;   // a score is reused only for the same model
+// Calls a run will make: headline batches not yet cached + candidates + the explanation.
+function estimateCalls(items, cfg, cache, nCand) {
+  if (cfg.mode !== "llm") return { calls: 0, todo: 0, cached: 0 };
+  let cached = 0; for (const x of items) if (cache && cache.has(cacheKey(cfg, x.headline))) cached++;
+  const todo = items.length - cached;
+  return { calls: Math.ceil(todo / Math.max(1, cfg.batch || BATCH)) + nCand + 1, todo, cached };
+}
+// mode: "off" | "keyword" | "llm". Never throws: failures become 0 ("offline").
+async function scoreAllHeadlines(items, cfg, cache, onProgress) {
+  const scores = new Float64Array(items.length);
+  const stat = { mode: cfg.mode, calls: 0, failedCalls: 0, cached: 0, scored: 0, lastError: "" };
+  if (cfg.mode === "off" || !items.length) return { scores, stat };
+  if (cfg.mode === "keyword") { items.forEach((x, i) => scores[i] = keywordScore(x.headline)); stat.scored = items.length; return { scores, stat }; }
+  const todo = [];
+  items.forEach((x, i) => { const c = cache ? cache.get(cacheKey(cfg, x.headline)) : undefined; if (c !== undefined) { scores[i] = c; stat.cached++; } else todo.push(i); });
+  const B = Math.max(1, cfg.batch || BATCH);
+  for (let a = 0; a < todo.length; a += B) {
+    const idx = todo.slice(a, a + B), batch = idx.map(i => items[i]);
+    try {
+      stat.calls++;
+      const j = extractJSON(await callLLM(cfg, batchPrompt(batch), 40 + 10 * batch.length));
+      const got = j.scores, pick = q => (Array.isArray(got) ? (got.length === batch.length ? got[q] : undefined) : got && got[String(q + 1)]);
+      if (!got || typeof got !== "object") throw new Error("reply had no scores");
+      let n = 0;
+      idx.forEach((i, q) => { const v = Number(pick(q)); if (Number.isFinite(v)) { scores[i] = clamp1(v); n++; if (cache) cache.set(cacheKey(cfg, items[i].headline), scores[i]); } });
+      if (!n) throw new Error("reply had no usable scores");
+      stat.scored += n; stat.missing = (stat.missing || 0) + batch.length - n;   // a skipped headline stays 0
+    } catch (e) { stat.failedCalls++; stat.lastError = e.message; }
+    if (onProgress) onProgress(Math.min(todo.length, a + B), todo.length);
+    if (cfg.halt) { stat.halted = true; break; }
+    if (stat.failedCalls >= 3 && stat.scored === 0) { stat.lastError += " (gave up after 3 failed calls)"; break; }
+  }
+  return { scores, stat };
+}
+
+// Per-candidate scoring on the decision date: the prompt from the walkthrough.
+const MAX_PROMPT_HEADLINES = 12;
+function candidatePrompt(symbol, heads, decisionDate) {
+  for (const x of heads) if (!(x.date < decisionDate)) throw new Error(`News leak: ${x.date} >= ${decisionDate}`);
+  return `You score financial news sentiment.
+
+Stock: ${symbol}
+Headlines (all published before ${decisionDate}):
+${heads.map((x, i) => ` ${i + 1}. "${x.headline.replace(/"/g, "'")}"`).join("\n")}
+
+Return JSON only:
+{"score": <-1.0 to 1.0>, "reason": "<12 words max>"}`;
+}
+async function scoreCandidate(symbol, heads, decisionDate, cfg) {
+  heads = heads.slice(-MAX_PROMPT_HEADLINES);
+  if (cfg.mode === "off") return { score: 0, reason: "offline", n: heads.length, prompt: "" };
+  if (!heads.length) return { score: 0, reason: "No headlines in window", n: 0, prompt: "" };
+  const prompt = candidatePrompt(symbol, heads, decisionDate);
+  if (cfg.mode === "keyword") {
+    const s = heads.map(x => keywordScore(x.headline)), m = s.reduce((a, b) => a + b, 0) / s.length;
+    const p = s.filter(v => v > 0).length, n = s.filter(v => v < 0).length;
+    return { score: clamp1(m), reason: `Keyword scorer: ${p} positive, ${n} negative headline${n === 1 ? "" : "s"}`, n: heads.length, prompt };
+  }
+  try {
+    const j = extractJSON(await callLLM(cfg, prompt, 120));
+    if (!Number.isFinite(Number(j.score))) throw new Error("score missing");
+    return { score: clamp1(Number(j.score)), reason: String(j.reason || "").slice(0, 120), n: heads.length, prompt };
+  } catch (e) { return { score: 0, reason: "offline", n: heads.length, prompt, error: e.message }; }
+}
+
+/* ------------------------ Rank & allocate ---------------------------- */
+const buyTrades = q => Math.floor(q / 100) + Math.floor((q % 100) / 10) + (q % 10);
+function fmtMoney(c) {
+  const sign = c < 0 ? "-" : ""; c = Math.abs(Math.round(c));
+  return `${sign}$${Math.floor(c / 100).toLocaleString("en-US")}.${String(c % 100).padStart(2, "0")}`;
+}
+// final = z(predicted return across today's stocks) + weight * sentiment
+function rankStocks(cands, weight) {
+  const n = cands.length;
+  let m = 0; for (const c of cands) m += c.pred; m /= n;
+  let s = 0; for (const c of cands) s += (c.pred - m) ** 2; s = Math.sqrt(s / Math.max(1, n - 1)) || 1;
+  for (const c of cands) { c.z = (c.pred - m) / s; c.final = c.z + weight * (c.sent ? c.sent.score : 0); }
+  return cands.slice().sort((a, b) => b.final - a.final || (a.symbol < b.symbol ? -1 : 1));
+}
+// Equal dollars across the top N. Budget = cash + value of current holdings
+// - fees to sell all of them; each pick also reserves its own buy fees.
+// "Sell everything, then buy" is always a legal plan within this budget, and
+// the A* planner can only find one with as few or fewer trades.
+function allocate(ranked, N, cashC, feeC, holdings) {
+  const notes = [];
+  let holdValue = 0, sellFees = 0;
+  for (const h of holdings) { holdValue += h.shares * h.priceC; sellFees += feeC * buyTrades(h.shares); }
+  const budget = cashC + holdValue - sellFees;
+  const picks = ranked.slice(0, N);
+  if (budget <= 0) return { rows: [], budget, holdValue, sellFees, slice: 0, spent: 0, buyFees: 0, notes: ["No money to invest after fees."] };
+  const slice = Math.floor(budget / Math.max(1, picks.length));
+  const rows = []; let spent = 0, buyFees = 0;
+  for (const p of picks) {
+    const price = Math.round(p.price * 100);
+    let q = Math.floor(slice / price);
+    while (q > 0 && q * price + feeC * buyTrades(q) > slice) q--;
+    if (!q) { notes.push(`${p.symbol} at ${fmtMoney(price)} costs more than its ${fmtMoney(slice)} share, so it was left out.`); continue; }
+    if (p.pred <= 0) notes.push(`${p.symbol} made the top ${N} but its predicted return is not positive (${p.pred.toFixed(3)}).`);
+    rows.push({ ...p, shares: q, priceC: price, cost: q * price, buyFee: feeC * buyTrades(q) });
+    spent += q * price; buyFees += feeC * buyTrades(q);
+  }
+  return { rows, budget, holdValue, sellFees, slice, spent, buyFees, notes };
+}
+
+/* ------------------------ Assignment 1 planner (A*) ------------------ */
+const LOTS = [100, 10, 1], INF = Infinity;
+function signedLotTrades(d) {
+  let best = INF; const c0 = Math.floor(d / 100);
+  for (const c of [c0, c0 + 1]) { const r = d - 100 * c, b0 = Math.floor(r / 10); for (const b of [b0, b0 + 1]) { const a = r - 10 * b; best = Math.min(best, Math.abs(c) + Math.abs(b) + Math.abs(a)); } }
+  return best;
+}
+function sellOnlyTrades(d) { if (d > 0) return INF; const n = -d; return Math.floor(n / 100) + Math.floor((n % 100) / 10) + (n % 10); }
+function tradesIntoBand(q, lo, hi, sellOnly) {
+  const dlo = lo - q; let dhi = hi === null ? Math.max(dlo, 0) + 200 : hi - q;
+  if (sellOnly) dhi = Math.min(dhi, 0);
+  if (dlo > dhi) return INF; if (dlo <= 0 && 0 <= dhi) return 0;
+  const cands = new Set([dlo, dhi]);
+  for (const m of [10, 100]) { const first = Math.ceil(dlo / m) * m, last = Math.floor(dhi / m) * m; if (first <= dhi) { cands.add(first); cands.add(last); } }
+  const f = sellOnly ? sellOnlyTrades : signedLotTrades; let best = INF;
+  for (const d of cands) best = Math.min(best, f(d));
+  return best;
+}
+class TradeProblem {
+  constructor(stocks, start, cash, fee) { this.stocks = stocks; this.start = start; this.cash = cash; this.fee = fee; this.hcache = stocks.map(() => new Map()); }
+  isGoal(s) { return this.stocks.every((st, i) => s[i] >= st.lo && (st.hi === null || s[i] <= st.hi)); }
+  hStock(i, q) { const c = this.hcache[i]; let v = c.get(q); if (v === undefined) { const st = this.stocks[i]; v = tradesIntoBand(q, st.lo, st.hi, st.sellOnly); c.set(q, v); } return v; }
+  h(s) { let t = 0; for (let i = 0; i < s.length; i++) t += this.hStock(i, s[i]); return t; }
+  successors(s, cash) {
+    const out = [], fee = this.fee;
+    this.stocks.forEach((st, i) => {
+      for (const lot of LOTS) {
+        if (s[i] >= lot) { const nc = cash + st.price * lot - fee; if (nc >= 0) { const c = s.slice(); c[i] -= lot; out.push(["SELL", i, lot, c, nc]); } }
+        if (!st.sellOnly) { const nc = cash - st.price * lot - fee; if (nc >= 0) { const c = s.slice(); c[i] += lot; out.push(["BUY", i, lot, c, nc]); } }
+      }
+    });
+    return out;
+  }
+}
+class MinHeap {
+  constructor(less) { this.a = []; this.less = less; }
+  get size() { return this.a.length; }
+  push(x) { const a = this.a; a.push(x); let i = a.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (!this.less(a[i], a[p])) break; [a[i], a[p]] = [a[p], a[i]]; i = p; } }
+  pop() {
+    const a = this.a, top = a[0], last = a.pop();
+    if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && this.less(a[l], a[m])) m = l; if (r < a.length && this.less(a[r], a[m])) m = r; if (m === i) break; [a[i], a[m]] = [a[m], a[i]]; i = m; } }
+    return top;
+  }
+}
+const skey = s => s.join(",");
+function buildPlan(p, info, goalKey) {
+  const plan = []; let k = goalKey;
+  for (;;) { const n = info.get(k); if (n.parent === null) break; const [verb, i, lot] = n.act, st = p.stocks[i]; plan.push({ verb, symbol: st.symbol, lot, price: st.price, cashAfter: n.cash }); k = n.parent; }
+  return plan.reverse();
+}
+function astar(p, limit) {
+  const t0 = Date.now();
+  const res = { found: false, plan: [], expanded: 0, generated: 0, hStart: p.h(p.start), message: "" };
+  if (res.hStart === INF) { res.message = "Goal unreachable."; return res; }
+  let tie = 0;
+  const heap = new MinHeap((x, y) => x.f !== y.f ? x.f < y.f : x.g !== y.g ? x.g > y.g : x.t < y.t);
+  const info = new Map(), closed = new Set(), sk = skey(p.start);
+  info.set(sk, { g: 0, cash: p.cash, parent: null, act: null, shares: p.start });
+  heap.push({ f: res.hStart, g: 0, t: tie++, k: sk });
+  let done = false;
+  while (heap.size) {
+    const e = heap.pop(), n = info.get(e.k);
+    if (closed.has(e.k) || e.g !== n.g) continue;
+    if (p.isGoal(n.shares)) { res.found = true; res.plan = buildPlan(p, info, e.k); res.finalShares = n.shares; res.finalCash = n.cash; done = true; break; }
+    closed.add(e.k);
+    if (++res.expanded > limit) { res.message = `Stopped after ${limit.toLocaleString()} expansions (node limit).`; done = true; break; }
+    for (const [verb, i, lot, child, nc] of p.successors(n.shares, n.cash)) {
+      res.generated++;
+      const ck = skey(child); if (closed.has(ck)) continue;
+      const cg = n.g + 1, old = info.get(ck); if (old && old.g <= cg) continue;
+      const hc = p.h(child); if (hc === INF) continue;
+      info.set(ck, { g: cg, cash: nc, parent: e.k, act: [verb, i, lot], shares: child });
+      heap.push({ f: cg + hc, g: cg, t: tie++, k: ck });
+    }
+  }
+  if (!done) res.message = "No legal plan exists: cash or share limits block every path.";
+  res.ms = Date.now() - t0;
+  return res;
+}
+function validatePlan(p, plan) {
+  const s = p.start.slice(); let cash = p.cash; const idx = new Map(p.stocks.map((st, i) => [st.symbol, i]));
+  for (const [n, t] of plan.entries()) {
+    const i = idx.get(t.symbol), st = p.stocks[i];
+    if (t.verb === "BUY") { s[i] += t.lot; cash -= st.price * t.lot + p.fee; } else { s[i] -= t.lot; cash += st.price * t.lot - p.fee; }
+    if (s[i] < 0) return `step ${n + 1}: negative shares`;
+    if (cash < 0) return `step ${n + 1}: negative cash`;
+  }
+  return p.isGoal(s) ? null : "does not end at goal";
+}
+// Goal portfolio -> planner. Held stocks not in the goal are sold to zero.
+function planTrades(pf, holdings, cashC, feeC, limit) {
+  const stocks = [], start = [], at = new Map();
+  for (const h of holdings) { at.set(h.symbol, stocks.length); stocks.push({ symbol: h.symbol, price: h.priceC, sellOnly: false, lo: 0, hi: 0 }); start.push(h.shares); }
+  for (const r of pf.rows) {
+    if (at.has(r.symbol)) { const st = stocks[at.get(r.symbol)]; st.lo = st.hi = r.shares; }
+    else { at.set(r.symbol, stocks.length); stocks.push({ symbol: r.symbol, price: r.priceC, sellOnly: false, lo: r.shares, hi: r.shares }); start.push(0); }
+  }
+  const p = new TradeProblem(stocks, start, cashC, feeC);
+  const r = astar(p, limit || 300000);
+  r.problem = p;
+  r.invalid = r.found ? validatePlan(p, r.plan) : null;
+  r.totalFee = r.plan.length * feeC;
+  return r;
+}
+
+/* ------------------------ Explanation -------------------------------- */
+function explainPrompt(ctx) {
+  const L = [];
+  L.push(`You are explaining a stock trading plan to a non-expert. Every number below was computed by software. Use only numbers that appear in this prompt, copied exactly. Do not calculate, round, convert to percentages, or add any number of your own. Do not give advice beyond describing the plan. Write one paragraph of 4 to 6 sentences.`);
+  L.push("");
+  L.push(`Decision date: ${ctx.date}`);
+  L.push(`Model: a neural network that predicts each stock's return over the next 20 trading days; predictions are decimals (0.031 means about +3.1%).`);
+  L.push(`Cash available: ${fmtMoney(ctx.cashC)}. Fee per trade: ${fmtMoney(ctx.feeC)}.`);
+  if (ctx.holdings.length) L.push(`Currently held: ${ctx.holdings.map(h => `${h.shares} ${h.symbol}`).join(", ")}.`);
+  L.push("");
+  L.push("Stocks chosen (symbol, shares, price, predicted return, news sentiment, news reason):");
+  for (const r of ctx.pf.rows) L.push(`- ${r.symbol}: ${r.shares} shares at ${fmtMoney(r.priceC)}, predicted ${r.pred.toFixed(3)}, sentiment ${(r.sent ? r.sent.score : 0).toFixed(2)}, "${r.sent ? r.sent.reason : "not scored"}"`);
+  if (ctx.passedOver.length) {
+    L.push("");
+    L.push("Ranked highly by the network but passed over after news sentiment was added:");
+    for (const r of ctx.passedOver) L.push(`- ${r.symbol}: predicted ${r.pred.toFixed(3)}, sentiment ${r.sent.score.toFixed(2)}, "${r.sent.reason}"`);
+  }
+  L.push("");
+  L.push(`Trade plan: ${ctx.plan.plan.length} trades, total fees ${fmtMoney(ctx.plan.totalFee)}, cash left after the plan ${fmtMoney(ctx.plan.finalCash)}.`);
+  L.push(`Position changes (shares before -> after): ${positionChanges(ctx.plan).join(", ")}.`);
+  L.push(`Trades come in lots of 1, 10 or 100 shares, so the planner sometimes overshoots a position and trades back because that takes fewer trades.`);
+  L.push(`Model test results: direction accuracy ${pctS(ctx.annAcc)} versus ${pctS(ctx.baseAcc)} for always guessing the most common direction.`);
+  return L.join("\n");
+}
+function positionChanges(r) {
+  const p = r.problem, out = [];
+  p.stocks.forEach((st, i) => { if (p.start[i] !== r.finalShares[i]) out.push(`${st.symbol} ${p.start[i]} -> ${r.finalShares[i]}`); });
+  return out;
+}
+function summarizeTrades(plan, verb) {
+  const m = new Map();
+  for (const t of plan) if (t.verb === verb) m.set(t.symbol, (m.get(t.symbol) || 0) + t.lot);
+  return [...m].map(([s, q]) => `${q} ${s}`).join(", ");
+}
+const pctS = x => (100 * x).toFixed(1) + "%";
+// Offline: a template that only uses the same numbers the prompt carries.
+function explainTemplate(ctx) {
+  const rows = ctx.pf.rows, s = [];
+  const names = rows.map(r => r.symbol).join(", ");
+  s.push(`On ${ctx.date} the plan builds a portfolio of ${rows.length} stock${rows.length === 1 ? "" : "s"} (${names}), the names the neural network ranked highest for the next 20 trading days after adding news sentiment.`);
+  const best = rows.slice().sort((a, b) => b.pred - a.pred)[0];
+  if (best) s.push(`The strongest forecast is ${best.symbol} at a predicted ${best.pred.toFixed(3)}, which is an estimate, not a promise.`);
+  const newsy = rows.filter(r => r.sent && r.sent.score !== 0);
+  if (newsy.length) s.push(`News sentiment mattered for ${newsy.map(r => `${r.symbol} (${r.sent.score.toFixed(2)}, ${r.sent.reason})`).join("; ")}.`);
+  else s.push(`No news sentiment was applied${ctx.llmOff ? " because the LLM is offline" : ""}, so the ranking rests on price and volume alone.`);
+  if (ctx.passedOver.length) s.push(`${ctx.passedOver.map(r => r.symbol).join(", ")} had a good price forecast but was passed over because its news scored ${ctx.passedOver.map(r => r.sent.score.toFixed(2)).join(", ")}.`);
+  const ch = positionChanges(ctx.plan).map(x => x.replace(" -> ", " → "));
+  s.push(`Getting there takes ${ctx.plan.plan.length} trades (${ch.join(", ")}), for ${fmtMoney(ctx.plan.totalFee)} in fees, leaving ${fmtMoney(ctx.plan.finalCash)} in cash.`);
+  s.push(`For context, on the test period the network called the direction right ${pctS(ctx.annAcc)} of the time against ${pctS(ctx.baseAcc)} for the simple baseline, so treat the picks as a small edge at best.`);
+  return s.join(" ");
+}
+// Every number in the explanation must appear in the prompt.
+function numbersIn(text) {
+  const out = []; const re = /\d{4}-\d{2}-\d{2}|\$?[-−]?\d[\d,]*(?:\.\d+)?%?/g; let m;
+  while ((m = re.exec(text))) {
+    const raw = m[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) { out.push({ raw, v: raw }); continue; }
+    const v = parseFloat(raw.replace(/[$,%]/g, "").replace("−", "-")); if (Number.isFinite(v)) out.push({ raw, v });
+  }
+  return out;
+}
+function inventedNumbers(prompt, reply) {
+  const have = new Set(numbersIn(prompt).map(x => String(x.v)));
+  // words like "20 trading days" and digits in symbols are in the prompt too, so this is a strict check
+  return numbersIn(reply).filter(x => !have.has(String(x.v))).map(x => x.raw);
+}
+
+/* ------------------------ Sample data (synthetic) -------------------- */
+// Prices: market factor + stock noise + volatility clustering + weak reversal.
+// News: occasional events with a timestamp. Good/bad news moves the price on
+// the day it becomes known (next day if published after 16:00) and adds a
+// small drift for the following 15 trading days, so news that is already
+// public at decision time carries a little information about the future.
+const POS_T = ["{s} raises full-year outlook", "{s} beats quarterly earnings estimates", "{s} wins multi-year supply contract", "{s} announces share buyback program", "Analysts upgrade {s} to buy", "{s} receives regulatory approval for new product", "{s} reports record quarterly revenue", "{s} raises dividend for third straight year"];
+const NEG_T = ["{s} cuts full-year guidance", "{s} misses quarterly earnings estimates", "{s} announces product recall", "Lawsuit filed against {s} over safety claims", "Analysts downgrade {s} to sell", "{s} CFO resigns unexpectedly", "Regulators open probe into {s} accounting", "{s} warns of supply chain disruption"];
+const NEU_T = ["{s} to present at industry conference", "{s} schedules quarterly earnings call", "{s} opens new regional office", "{s} names new board member", "{s} files annual report"];
+function sampleData(nStocks = 20, years = 4, seed = 42) {
+  const rng = mulberry32(seed), g = () => gaussian(rng);
+  const days = []; const d = new Date(Date.UTC(2019, 0, 2));
+  while (days.length < years * 252) { const w = d.getUTCDay(); if (w && w < 6) days.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); }
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", names = new Set();
+  while (names.size < nStocks) { let s = ""; const L = 3 + Math.floor(rng() * 2); for (let i = 0; i < L; i++) s += letters[Math.floor(rng() * 26)]; names.add(s); }
+  const syms = [...names].sort();
+  const mkt = days.map(() => 0.0002 + 0.008 * g());
+  const rowsBy = days.map(() => []), news = [];
+  for (const s of syms) {
+    let p = 20 + rng() * 200, sig = 0.009 + rng() * 0.008;
+    const beta = 0.6 + rng() * 0.9, drift = (rng() - 0.4) * 0.0005, baseVol = Math.round(5e5 + rng() * 2e7), hist = [];
+    const jump = new Float64Array(days.length + 1), drf = new Float64Array(days.length + 20);
+    for (let t = 0; t < days.length; t++) {
+      if (rng() < 0.03) {
+        const u = rng(), kind = u < 0.4 ? 1 : u < 0.8 ? -1 : 0;
+        const T = kind > 0 ? POS_T : kind < 0 ? NEG_T : NEU_T;
+        const hh = 6 + Math.floor(rng() * 15), mm = Math.floor(rng() * 60);
+        news.push([`${days[t]}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00`, s, T[Math.floor(rng() * T.length)].replace("{s}", s)]);
+        if (kind) {
+          const e = hh < 16 ? t : t + 1;
+          jump[e] += kind * (0.01 + 0.02 * rng());
+          for (let q = 1; q <= 15; q++) drf[e + q] += kind * 0.0012;
+        }
+      }
+      sig = Math.min(0.04, Math.max(0.006, sig * Math.exp(0.08 * g())));
+      const r5 = hist.length >= 5 ? p / hist[hist.length - 5] - 1 : 0;
+      const r = drift + beta * mkt[t] - 0.02 * r5 + sig * g() + jump[t] + drf[t];
+      const o = p; p = Math.max(1, p * (1 + r)); hist.push(p);
+      const hi = Math.max(o, p) * (1 + Math.abs(g()) * sig / 3), lo = Math.min(o, p) * (1 - Math.abs(g()) * sig / 3);
+      const vol = Math.round(baseVol * Math.exp(0.35 * g()) * (1 + 25 * Math.abs(r)));
+      rowsBy[t].push(`${days[t]},${o.toFixed(2)},${hi.toFixed(2)},${lo.toFixed(2)},${p.toFixed(2)},${vol},${s}`);
+    }
+  }
+  const prices = ["date,open,high,low,close,volume,Name"];
+  for (const r of rowsBy) prices.push(...r);
+  news.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const newsCSV = ["published,symbol,headline", ...news.map(n => `${n[0]},${n[1]},"${n[2]}"`)];
+  return { prices: prices.join("\n") + "\n", news: newsCSV.join("\n") + "\n", symbols: syms };
+}
+
+function priceMatrix(ds, rows) {
+  const n = rows.length, M = new Float64Array(n * NF);
+  for (let j = 0; j < n; j++) for (let f = 0; f < NF; f++) M[j * NF + f] = ds.X[rows[j] * NF + f];
+  return M;
+}
+function runGen(gen) { let r; while (!(r = gen.next()).done); return r.value; }
+
+/* ------------------------ Self-tests --------------------------------- */
+async function selfTests() {
+  const log = [];
+  const ok = (cond, msg) => { if (!cond) throw new Error(msg); };
+  try {
+    const sd = sampleData(12, 3, 5), d1 = parsePriceCSV(sd.prices), news = parseNewsCSV(sd.news);
+    const ds = buildDataset(d1), cal = d1.calendar;
+
+    // 1. features never see day t or later
+    const cut = cal[400], d2 = parsePriceCSV(sd.prices);
+    for (const s of d2.stocks) s.dates.forEach((d, i) => { if (d >= cut) { s.close[i] *= 3; s.vol[i] *= 9; } });
+    const ds2 = buildDataset(d2); let n1 = 0;
+    for (let k = 0; k < ds.n; k++) if (cal[ds.date[k]] === cut) { for (let f = 0; f < NF; f++) ok(ds.X[k * NF + f] === ds2.X[k * NF + f], `feature on ${cut} changed when later prices changed`); n1++; }
+    log.push(`1. No look-ahead in features: changing ${cut} and every later price leaves that day's features identical (${n1} stocks): passed`);
+
+    // 2. chronological split with two 20-day embargoes
+    const sp = splitByDate(ds, cal[Math.floor(cal.length * 0.55)], cal[Math.floor(cal.length * 0.78)]);
+    const mx = r => r.reduce((m, k) => Math.max(m, ds.date[k]), -1), mn = r => r.reduce((m, k) => Math.min(m, ds.date[k]), Infinity);
+    ok(mx(sp.train) + HORIZON < sp.valIdx && mn(sp.val) >= sp.valIdx, "train/val embargo");
+    ok(mx(sp.val) + HORIZON < sp.testIdx && mn(sp.test) >= sp.testIdx, "val/test embargo");
+    log.push(`2. Split: train < validation < test by date, and no train or validation label reaches into the next block: passed`);
+
+    // 3. scaler uses training rows only
+    const Mtr = inputMatrix(ds, sp.train, true), all = Int32Array.from({ length: ds.n }, (_, k) => k);
+    const scT = fitScaler(Mtr, sp.train.length, NIN), scA = fitScaler(inputMatrix(ds, all, true), ds.n, NIN);
+    const Mte = inputMatrix(ds, sp.test, true);
+    for (let j = 0; j < Mte.length; j++) Mte[j] *= 5;                        // wreck the test rows...
+    const scT2 = fitScaler(Mtr, sp.train.length, NIN);                       // ...training stats don't move
+    ok(scT.mu.every((v, f) => v === scT2.mu[f]), "scaler moved");
+    ok(scT.mu.some((v, f) => Math.abs(v - scA.mu[f]) > 1e-9), "train stats equal full-data stats (suspicious)");
+    const zTr = columnMeans(applyScaler(Mtr, sp.train.length, NIN, scT), sp.train.length, NIN);
+    ok(zTr.slice(0, NF).every(v => Math.abs(v) < 0.05), "scaled training mean not ~0");
+    log.push(`3. Scaler: mean and sd come from training rows only (they differ from full-data stats, scaled training mean ≈ 0): passed`);
+
+    // 4. news strictly before the decision date
+    const sc = new Float64Array(news.items.length).fill(1);
+    fillSentimentFeature(ds, news, sc); let used = 0;
+    for (let k = 0; k < ds.n; k += 7) {
+      const d = ds.date[k], hs = headlinesBefore(news.bySym.get(ds.stocks[ds.sym[k]].symbol), windowStartFor(cal, d), cal[d]);
+      for (const h of hs) ok(h.date < cal[d], "future headline used"); used += hs.length;
+    }
+    const sym0 = ds.stocks[0].symbol, day = cal[300];
+    const planted = { bySym: new Map([[sym0, [{ id: 0, symbol: sym0, date: day, ts: day + "T06:00:00", headline: "planted same-day headline" }]]]) };
+    ok(headlinesBefore(planted.bySym.get(sym0), cal[290], day).length === 0, "same-day headline leaked");
+    log.push(`4. News filter: ${used} headline uses checked, all published before their decision date; a 06:00 headline on the decision day itself is excluded: passed`);
+
+    // 5. backprop matches finite differences
+    const rng = mulberry32(3), net = createMLP([NIN, 5, 4, 1], rng), X = new Float64Array(NIN).map(() => gaussian(rng));
+    const acts = makeActs(net), deltas = makeActs(net), gW = net.W.map(w => new Float64Array(w.length)), gb = net.b.map(b => new Float64Array(b.length));
+    backpropInto(net, X, 0, 0.3, 1, acts, deltas, gW, gb);
+    const loss = () => (forwardInto(net, X, 0, makeActs(net)) - 0.3) ** 2;
+    let worst = 0;
+    for (let l = 0; l < net.W.length; l++) for (const [P, G] of [[net.W[l], gW[l]], [net.b[l], gb[l]]]) for (let i = 0; i < P.length; i++) {
+      const o = P[i]; P[i] = o + 1e-6; const a = loss(); P[i] = o - 1e-6; const b = loss(); P[i] = o;
+      worst = Math.max(worst, Math.abs((a - b) / 2e-6 - G[i]) / Math.max(1e-6, Math.abs(G[i]) + Math.abs((a - b) / 2e-6)));
+    }
+    ok(worst < 1e-4, `gradient mismatch ${worst}`);
+    log.push(`5. Backpropagation matches numerical gradients (worst relative error ${worst.toExponential(1)}): passed`);
+
+    // 6. the network can learn a smooth nonlinear function
+    const nT = 3000, Xs = new Float64Array(nT * NIN), ys = new Float64Array(nT);
+    for (let j = 0; j < nT; j++) { for (let f = 0; f < NIN; f++) Xs[j * NIN + f] = gaussian(rng); ys[j] = 0.05 * Math.tanh(Xs[j * NIN]) * (1 + Xs[j * NIN + 5]) + 0.02 * Xs[j * NIN + 6]; }
+    const half = nT * 2 / 3, mlp = runGen(trainMLP(Xs.subarray(0, half * NIN), ys.subarray(0, half), Xs.subarray(half * NIN), ys.subarray(half), { hidden: [32, 16], lr: 0.003, epochs: 60, batch: 32, patience: 10, seed: 1 }));
+    const pv = mlp.predict(Xs.subarray(half * NIN), nT - half), r2 = regressionStats(pv, ys.subarray(half), mlp.ymean).r2;
+    ok(r2 > 0.9, `could not fit a known function (R² ${r2.toFixed(3)})`);
+    log.push(`6. Sanity: the network fits a known interaction (volatility × momentum style) with validation R² ${r2.toFixed(3)}: passed`);
+
+    // 7. planted leak is caught
+    const dsL = buildDataset(d1); for (let k = 0; k < dsL.n; k++) if (Number.isFinite(dsL.fwd[k])) dsL.X[k * NF] = dsL.fwd[k];
+    const mk = rows => { const M = inputMatrix(dsL, rows, true); return M; };
+    const sTr = fitScaler(mk(sp.train), sp.train.length, NIN);
+    const leak = runGen(trainMLP(applyScaler(mk(sp.train), sp.train.length, NIN, sTr), Float64Array.from(sp.train, k => dsL.fwd[k]),
+      applyScaler(mk(sp.val), sp.val.length, NIN, sTr), Float64Array.from(sp.val, k => dsL.fwd[k]), { hidden: [16], lr: 0.003, epochs: 15, batch: 64, patience: 5, seed: 2 }));
+    const accL = dirAccuracy(leak.predict(applyScaler(mk(sp.test), sp.test.length, NIN, sTr), sp.test.length), Float64Array.from(sp.test, k => dsL.fwd[k]));
+    ok(accL > 0.9, "planted leak not detected");
+    log.push(`7. Leak detector: putting the future return in as a feature jumps direction accuracy to ${pctS(accL)}, so results near the baseline mean no leak: passed`);
+
+    // 8. offline mode
+    const off = await scoreAllHeadlines(news.items, { mode: "off" }, null);
+    ok(off.scores.every(v => v === 0), "offline scores not zero");
+    const nokey = await scoreAllHeadlines(news.items.slice(0, 30), { mode: "llm", provider: "anthropic", key: "", model: "x" }, null);
+    ok(nokey.scores.every(v => v === 0) && nokey.stat.failedCalls > 0, "no-key run should fall back to 0");
+    const c1 = await scoreCandidate(sym0, news.bySym.get(sym0) || [], cal[cal.length - 1], { mode: "llm", provider: "anthropic", key: "" });
+    ok(c1.score === 0 && (c1.reason === "offline" || c1.reason === "No headlines in window"), "candidate fallback");
+    log.push(`8. Offline: LLM off, or on with no API key, gives sentiment 0.00 with reason "offline" and the run carries on: passed`);
+
+    // 9. portfolio fits the cash; A1 plan is legal with cash never negative
+    const latest = sp.latest, cands = [...latest].map((k, j) => ({ symbol: ds.stocks[ds.sym[k]].symbol, price: ds.stocks[ds.sym[k]].close[ds.t[k]], pred: 0.01 * ((j * 7) % 5 - 2), sent: null }));
+    const ranked = rankStocks(cands, 0.5);
+    const px = s => Math.round(cands.find(c => c.symbol === s).price * 100);
+    let plans = 0;
+    for (const [cash, N, hold] of [[1000000, 4, []], [200000, 3, [[cands[0].symbol, 40], [cands[3].symbol, 7]]], [5000, 5, [[cands[1].symbol, 130]]], [0, 2, [[cands[2].symbol, 55], [cands[4].symbol, 12]]]]) {
+      const holdings = hold.map(([s, q]) => ({ symbol: s, shares: q, priceC: px(s) }));
+      const pf = allocate(ranked, N, cash, 500, holdings);
+      ok(pf.spent + pf.buyFees <= pf.budget, "allocation overspent");
+      const r = planTrades(pf, holdings, cash, 500, 300000);
+      ok(r.found && !r.invalid && r.finalCash >= 0, `planner failed: ${r.message || r.invalid}`);
+      for (const t of r.plan) ok(t.cashAfter >= 0, "cash went negative mid-plan");
+      plans++;
+    }
+    log.push(`9. Portfolio fits cash + holdings after fees, and the Assignment 1 planner finds a legal plan with cash never below zero (${plans} cases): passed`);
+
+    // 10. explanation number check
+    ok(inventedNumbers("Buy 12 KO at $61.88, fees $40.00", "Buy 12 KO at $61.88 for $40.00.").length === 0, "false alarm");
+    ok(inventedNumbers("Buy 12 KO at $61.88, fees $40.00", "Buy 12 KO, about $742.56 total.").includes("$742.56"), "missed an invented number");
+    log.push(`10. Explanation check flags a number the model computed itself ($742.56 = 12 × $61.88) and passes one copied from the prompt: passed`);
+    log.push("\nAll self-tests passed.");
+  } catch (e) { log.push("FAILED: " + e.message); }
+  return log;
+}
+
+if (typeof module !== "undefined") module.exports = {
+  callLLM, listModels, needsKey, OPENAI_STYLE, estimateCalls, cacheKey, priceMatrix, runGen, selfTests,
+  HORIZON, WARMUP, NEWS_WINDOW, FEATURES, NF, NIN, INPUT_NAMES, mulberry32, parsePriceCSV, parseNewsCSV, buildDataset,
+  splitByDate, headlinesBefore, windowStartFor, fillSentimentFeature, inputMatrix, fitScaler, applyScaler, columnMeans,
+  parseLayers, createMLP, predictMLP, backpropInto, makeActs, forwardInto, trainMLP, trainForest, dirAccuracy, regressionStats,
+  topNCheck, keywordScore, scoreAllHeadlines, scoreCandidate, candidatePrompt, batchPrompt, rankStocks, allocate, planTrades,
+  validatePlan, buyTrades, fmtMoney, explainPrompt, explainTemplate, inventedNumbers, numbersIn, sampleData, mseOf,
+};
+
+</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pct = (x, d = 1) => Number.isFinite(x) ? (100 * x).toFixed(d) + "%" : "–";
+const pts = x => (x >= 0 ? "+" : "−") + Math.abs(100 * x).toFixed(1) + " pts";
+const ptsAbs = x => Math.abs(100 * x).toFixed(1) + " pts";
+const sgn = (x, d = 3) => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d);
+const tick = () => new Promise(r => setTimeout(r, 15));
+let PRICE = null, DS = null, NEWS = null, RUNNING = false;
+
+const SCORE_CACHE = new Map();
+try { const s = localStorage.getItem("stockTraderSentiment"); if (s) for (const [k, v] of JSON.parse(s)) SCORE_CACHE.set(k, v); } catch (e) { /* storage unavailable */ }
+const saveCache = () => { try { localStorage.setItem("stockTraderSentiment", JSON.stringify([...SCORE_CACHE].slice(-20000))); } catch (e) { /* ignore */ } };
+
+/* ---------------- Stage tracker ---------------- */
+const STAGES = [["load", "Load"], ["feat", "Features"], ["split", "Split"], ["news", "Sentiment"], ["norm", "Normalise"], ["train", "Train"],
+  ["eval", "Evaluate"], ["cand", "Candidates"], ["rank", "Allocate"], ["plan", "Plan"], ["explain", "Explain"]];
+const STAGE_TARGET = { load: "s-load", feat: "r-feat", split: "r-split", news: "r-news", norm: "r-norm", train: "r-train", eval: "r-eval", cand: "r-pred", rank: "r-pf", plan: "r-plan", explain: "r-explain" };
+function drawStages() {
+  $("stages").innerHTML = STAGES.map(([id, t]) => `<span class="stg" id="stg-${id}" role="link" tabindex="-1">${t}</span>`).join("");
+  for (const [id] of STAGES) {
+    const e = $("stg-" + id);
+    const go = () => { const t = $(STAGE_TARGET[id]); if (t && /done|skip|err/.test(e.className)) t.scrollIntoView({ behavior: smooth(), block: "start" }); };
+    e.onclick = go; e.onkeydown = ev => { if (ev.key === "Enter") go(); };
+  }
+}
+const smooth = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+function stage(id, state) {
+  const e = $("stg-" + id); if (!e) return;
+  const go = /done|skip|err/.test(state || "");
+  e.className = "stg " + (state || "") + (go ? " go" : ""); e.tabIndex = go ? 0 : -1;
+}
+function progress(frac, text) {
+  $("prog").hidden = frac === null; if (frac !== null) $("prog").firstElementChild.style.width = (100 * frac).toFixed(1) + "%";
+  $("progtxt").textContent = text || "";
+}
+
+/* ---------------- Loading ---------------- */
+function readFile(f, cb, box) {
+  box.innerHTML = `<p class="hint">Reading ${esc(f.name)}…</p>`;
+  const r = new FileReader();
+  r.onload = () => setTimeout(() => cb(r.result, f.name), 10);
+  r.onerror = () => { box.innerHTML = `<div class="msg err">Couldn't read ${esc(f.name)}.</div>`; };
+  r.readAsText(f);
+}
+function wireDrop(dropId, inputId, cb, boxId) {
+  const d = $(dropId);
+  $(inputId).onchange = e => { const f = e.target.files[0]; if (f) readFile(f, cb, $(boxId)); e.target.value = ""; };
+  d.addEventListener("dragover", e => { e.preventDefault(); d.classList.add("over"); });
+  d.addEventListener("dragleave", () => d.classList.remove("over"));
+  d.addEventListener("drop", e => { e.preventDefault(); d.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) readFile(f, cb, $(boxId)); });
+}
+function loadPrices(text, name, holdingsText) {
+  const box = $("pxinfo");
+  try {
+    const t0 = performance.now();
+    PRICE = parsePriceCSV(text); DS = buildDataset(PRICE);
+    const cal = PRICE.calendar;
+    if (cal.length < WARMUP + 4 * HORIZON + 60) throw new Error(`Only ${cal.length} trading days. The features need ${WARMUP} days of history, plus room for train, validation and test blocks.`);
+    $("pxname").textContent = name;
+    for (const id of ["valStart", "testStart"]) { $(id).min = cal[WARMUP + HORIZON + 5]; $(id).max = cal[cal.length - HORIZON - 1]; }
+    $("valStart").value = cal[Math.floor(cal.length * 0.6)];
+    $("testStart").value = cal[Math.floor(cal.length * 0.8)];
+    if (holdingsText !== undefined) $("holdings").value = holdingsText;
+    const labelled = DS.fwd.reduce((s, v) => s + Number.isFinite(v), 0);
+    box.innerHTML = `<dl class="facts">
+      <div><dt>Stocks</dt><dd>${PRICE.stocks.length.toLocaleString()}</dd></div>
+      <div class="wide"><dt>Date range</dt><dd>${cal[0]} → ${cal[cal.length - 1]}</dd></div>
+      <div><dt>Trading days</dt><dd>${cal.length.toLocaleString()}</dd></div>
+      <div><dt>Rows</dt><dd>${PRICE.rows.toLocaleString()}</dd></div></dl>
+      ${PRICE.skipped ? `<p class="hint" style="margin:8px 0 0">Skipped ${PRICE.skipped.toLocaleString()} rows with a missing date, symbol, close or volume.</p>` : ""}
+      <details style="margin-top:10px"><summary>First rows</summary><div class="scroll" style="margin-top:6px"><table><thead><tr><th>Symbol</th><th>Date</th><th class="n">Close</th><th class="n">Volume</th></tr></thead><tbody>
+      ${PRICE.stocks.slice(0, 3).map(s => `<tr><td>${esc(s.symbol)}</td><td>${s.dates[s.dates.length - 1]}</td><td class="n">${s.close[s.close.length - 1].toFixed(2)}</td><td class="n">${Math.round(s.vol[s.vol.length - 1]).toLocaleString()}</td></tr>`).join("")}
+      </tbody></table></div></details>
+`;
+    $("run").disabled = false; $("results").innerHTML = ""; drawStages(); stage("load", "done");
+    if (NEWS) showNewsInfo();
+    updateEstimate();
+  } catch (e) { PRICE = DS = null; $("run").disabled = true; box.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+function loadNews(text, name) {
+  try { NEWS = parseNewsCSV(text); $("newsname").textContent = name; showNewsInfo(); updateEstimate(); }
+  catch (e) { NEWS = null; $("newsinfo").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+function showNewsInfo() {
+  const box = $("newsinfo");
+  if (!NEWS) { box.innerHTML = `<div class="msg note">No news loaded. Sentiment will be 0.00 everywhere; the rest of the pipeline runs normally.</div>`; return; }
+  const it = NEWS.items, known = PRICE ? new Set(PRICE.stocks.map(s => s.symbol)) : null;
+  const per = [...NEWS.bySym].map(([s, a]) => [s, a.length]).sort((a, b) => b[1] - a[1]);
+  const matched = known ? per.filter(([s]) => known.has(s)).length : null;
+  box.innerHTML = `<dl class="facts">
+    <div><dt>Headlines</dt><dd>${it.length.toLocaleString()}</dd></div>
+    <div><dt>Symbols</dt><dd>${per.length.toLocaleString()}</dd></div>
+    <div class="wide"><dt>Published</dt><dd>${it[0].date} → ${it[it.length - 1].date}</dd></div>
+    <div><dt>Per symbol</dt><dd>avg ${(it.length / per.length).toFixed(0)}</dd></div></dl>
+    ${NEWS.skipped ? `<p class="hint" style="margin:8px 0 0">Skipped ${NEWS.skipped} rows with a missing symbol, timestamp or headline.</p>` : ""}
+    <details style="margin-top:10px"><summary>Headlines per symbol</summary><div class="scroll" style="margin-top:6px;max-height:220px"><table><thead><tr><th>Symbol</th><th class="n">Headlines</th><th>Latest</th></tr></thead><tbody>
+    ${per.map(([s, n]) => { const a = NEWS.bySym.get(s), x = a[a.length - 1]; return `<tr><td>${esc(s)}</td><td class="n">${n}</td><td class="mono">${esc(x.ts)} ${esc(x.headline)}</td></tr>`; }).join("")}
+    </tbody></table></div></details>`;
+}
+wireDrop("dropPx", "pxfile", (t, n) => loadPrices(t, n), "pxinfo");
+wireDrop("dropNews", "newsfile", loadNews, "newsinfo");
+$("nonews").onclick = () => { NEWS = null; $("newsname").textContent = "No news file"; showNewsInfo(); };
+function loadSample() {
+  const sd = sampleData();
+  loadPrices(sd.prices, "Sample prices: 20 made-up stocks, 4 years (synthetic)", `${sd.symbols[2]}, 60\n${sd.symbols[11]}, 25`);
+  loadNews(sd.news, "Sample news: synthetic headlines with timestamps");
+}
+$("sample").onclick = loadSample;
+const LLM_PRESETS = {
+  anthropic: { model: "claude-haiku-4-5", help: 'Paid · key from <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>' },
+  gemini: { model: "gemini-3.8-flash", help: 'Free tier · key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>' },
+  groq: { model: "openai/gpt-oss-20b", help: 'Free tier · key from <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com</a>' },
+  ollama: { model: "llama3.2", help: 'Free, no key · start Ollama with <span class="mono">OLLAMA_ORIGINS=*</span>' },
+  openai: { model: "gpt-4o-mini", help: "Paid · key from platform.openai.com" },
+  keyword: { model: "–", help: "No API needed · a word-list stand-in, not an LLM" },
+};
+function syncLLM() {
+  setTimeout(updateEstimate, 0);
+  const on = $("llmon").checked, v = $("llmsrc").value, pz = LLM_PRESETS[v];
+  $("llmsrc").disabled = !on;
+  $("model").disabled = !on || v === "keyword";
+  $("apikey").disabled = !on || v === "keyword" || v === "ollama";
+  $("apikey").placeholder = v === "ollama" ? "not needed for Ollama" : "not saved; sent only to the provider";
+  $("llmhelp").innerHTML = pz.help;
+}
+$("llmon").onchange = syncLLM;
+$("llmsrc").onchange = () => { $("model").value = LLM_PRESETS[$("llmsrc").value].model; syncLLM(); };
+syncLLM();
+
+/* ---------------- Settings ---------------- */
+function num(id, what, { int = false, min = -Infinity, max = Infinity } = {}) {
+  const t = $(id).value.trim().replace(/[$,%\s]/g, ""), v = Number(t);
+  if (t === "" || !isFinite(v) || (int && !Number.isInteger(v)) || v < min || v > max)
+    throw new Error(`${what} must be ${int ? "a whole number" : "a number"}${isFinite(min) ? ` from ${min}` : ""}${isFinite(max) ? ` to ${max}` : ""}.`);
+  return v;
+}
+function readSettings() {
+  if (!$("valStart").value || !$("testStart").value) throw new Error("Pick both split dates.");
+  if ($("testStart").value <= $("valStart").value) throw new Error("The test start must be after the validation start.");
+  const on = $("llmon").checked, src = $("llmsrc").value;
+  return {
+    valStart: $("valStart").value, testStart: $("testStart").value,
+    hidden: parseLayers($("hidden").value),
+    lr: num("lr", "Learning rate", { min: 1e-6, max: 1 }),
+    epochs: num("epochs", "Epochs", { int: true, min: 1, max: 1000 }),
+    batch: num("batch", "Batch size", { int: true, min: 1, max: 4096 }),
+    patience: num("patience", "Patience", { int: true, min: 0, max: 1000 }),
+    seed: num("seed", "Random seed", { int: true, min: 0 }),
+    w: num("wsent", "Sentiment weight", { min: 0, max: 10 }),
+    topN: num("topn", "Stocks to pick", { int: true, min: 1, max: 200 }),
+    nCand: num("ncand", "Candidates to score", { int: true, min: 1, max: 500 }),
+    cash: Math.round(num("cash", "Cash", { min: 0 }) * 100),
+    fee: Math.round(num("fee", "Fee per trade", { min: 0 }) * 100),
+    trees: num("trees", "Forest trees", { int: true, min: 1, max: 1000 }),
+    depth: num("depth", "Forest max depth", { int: true, min: 0, max: 100 }),
+    limit: num("limit", "Planner node limit", { int: true, min: 1000 }),
+    llm: readLLM(),
+  };
+}
+function readLLM() {
+  const on = $("llmon").checked, src = $("llmsrc").value;
+  const key = $("apikey").value.trim(), noKey = on && src !== "keyword" && needsKey(src) && !key;
+  const b = Number($("batchsize").value.trim());
+  if (!Number.isInteger(b) || b < 1 || b > 300) throw new Error("Headlines per call must be a whole number from 1 to 300.");
+  return { mode: !on || noKey ? "off" : src === "keyword" ? "keyword" : "llm", noKey, provider: src, model: $("model").value.trim(), key, batch: b };
+}
+// Headlines a run would score: symbols in the price file, published by the last date.
+function relevantNews() {
+  if (!NEWS || !PRICE) return [];
+  const syms = new Set(PRICE.stocks.map(s => s.symbol)), last = PRICE.calendar[PRICE.calendar.length - 1];
+  return NEWS.items.filter(x => syms.has(x.symbol) && x.date <= last);
+}
+function updateEstimate() {
+  const box = $("llmest"); if (!box) return;
+  let cfg; try { cfg = readLLM(); } catch (e) { box.textContent = e.message; return; }
+  if (cfg.mode !== "llm") { box.textContent = ""; return; }
+  const nc = Math.max(0, parseInt($("ncand").value, 10) || 0), items = relevantNews();
+  const e = estimateCalls(items, cfg, SCORE_CACHE, nc);
+  box.innerHTML = `About <b>${e.calls} LLM calls</b> per run${e.cached ? ` (${e.cached.toLocaleString()} headline scores reused)` : ""}.`;
+  box.title = `${Math.ceil(e.todo / cfg.batch)} for ${e.todo} headlines, ${nc} for candidates, 1 for the explanation. To use fewer, raise "Headlines per call" or lower "Candidates to score" under Advanced settings.`;
+}
+for (const id of ["batchsize", "ncand", "model", "apikey"]) $(id).addEventListener("input", updateEstimate);
+$("llmtest").onclick = async () => {
+  const box = $("llmtestmsg"), btn = $("llmtest");
+  let cfg; try { cfg = readLLM(); } catch (e) { box.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  if (cfg.mode !== "llm") { box.innerHTML = `<div class="msg note">${cfg.noKey ? "Enter an API key first." : "Turn the LLM on and pick a provider first."}</div>`; return; }
+  btn.disabled = true; btn.textContent = "Testing…"; box.innerHTML = "";
+  let ok = false, html;
+  try {
+    const reply = await callLLM(cfg, 'Reply with JSON only: {"ok": true}', 20);
+    ok = true; html = `<div class="msg good">Working: ${esc(cfg.provider)} answered with model ${esc(cfg.model)}. Reply: <span class="mono">${esc(reply.slice(0, 80))}</span> (used 1 call).</div>`;
+  } catch (e) { html = `<div class="msg err">Not working with model <b>${esc(cfg.model)}</b>: ${esc(e.message)}</div>`; }
+  if (!ok) {   // listing models doesn't count as a generation request on these APIs
+    try {
+      const ids = await listModels(cfg);
+      html += ids.length ? `<p class="hint" style="margin:10px 0 6px">Models this key can use. Click one, then test again:</p><div class="row" style="gap:6px">${ids.slice(0, 40).map(id => `<button class="btn pickmodel" type="button" data-id="${esc(id)}" style="padding:4px 10px;font-size:0.82rem">${esc(id)}</button>`).join("")}</div>`
+        : `<p class="hint" style="margin:10px 0 0">The provider returned no chat models for this key.</p>`;
+    } catch (e2) { html += `<p class="hint" style="margin:10px 0 0">Couldn't list models either (${esc(e2.message)}), so the key itself may be wrong.</p>`; }
+  }
+  box.innerHTML = html;
+  box.querySelectorAll(".pickmodel").forEach(bt => bt.onclick = () => { $("model").value = bt.dataset.id; updateEstimate(); box.innerHTML = `<div class="msg note">Model set to <b>${esc(bt.dataset.id)}</b>. Click Test connection again.</div>`; });
+  btn.disabled = false; btn.textContent = "Test connection";
+};
+function lastPrices() { const m = new Map(); for (const s of PRICE.stocks) m.set(s.symbol, { price: s.close[s.close.length - 1], date: s.dates[s.dates.length - 1] }); return m; }
+function parseHoldings(text, latest) {
+  const out = [], seen = new Set();
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim(); if (!line || line.startsWith("#")) continue;
+    const c = line.split(/[,;\s]+/).filter(Boolean), sym = c[0].toUpperCase();
+    if (!/^\d+$/.test(c[1] || "")) throw new Error(`Holdings: "${line}" needs SYMBOL, whole number of shares.`);
+    if (seen.has(sym)) throw new Error(`Holdings: ${sym} is listed twice.`); seen.add(sym);
+    const shares = parseInt(c[1], 10); if (!shares) continue;
+    let price = c[2] ? Number(c[2].replace("$", "")) : NaN;
+    if (!(price > 0)) { const p = latest.get(sym); if (!p) throw new Error(`Holdings: ${sym} isn't in the price file, so add its price: ${sym}, ${shares}, 12.34`); price = p.price; }
+    out.push({ symbol: sym, shares, priceC: Math.round(price * 100) });
+  }
+  return out;
+}
+
+/* ---------------- Charts ---------------- */
+function lossSVG(hist, best, title) {
+  const W = 520, H = 230, L = 62, R = 12, T = 22, B = 30;
+  const hs = hist.filter(h => h.epoch >= 1);
+  if (!hs.length) return `<p class="hint">${esc(title)}: waiting for the first epoch…</p>`;
+  const vals = hs.flatMap(h => [h.train, h.val]);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.08 || hi * 0.05; lo -= pad; hi += pad;
+  const n = Math.max(2, hs[hs.length - 1].epoch);
+  const x = e => L + (e - 1) / Math.max(1, n - 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const path = k => hs.map((h, i) => `${i ? "L" : "M"}${x(h.epoch).toFixed(1)},${y(h[k]).toFixed(1)}`).join("");
+  let grid = "";
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4; grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(4)}</text>`; }
+  const xt = [...new Set([1, Math.round(n / 3), Math.round(2 * n / 3), n])].filter(v => v >= 1);
+  const bm = best >= 1 ? `<line x1="${x(best)}" x2="${x(best)}" y1="${T}" y2="${H - B}" stroke="var(--up)" stroke-dasharray="3 3"/><text x="${x(best) + 4}" y="${T + 10}" style="fill:var(--up)">best ${best}</text>` : "";
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(title)} training and validation loss by epoch">
+    <text x="${L}" y="13" style="font-weight:600;fill:var(--ink)">${esc(title)}</text>${grid}
+    ${xt.map(e => `<text x="${x(e)}" y="${H - 10}" text-anchor="middle">${e}</text>`).join("")}${bm}
+    <path d="${path("train")}" fill="none" stroke="var(--train)" stroke-width="2"/>
+    <path d="${path("val")}" fill="none" stroke="var(--accent)" stroke-width="2.25"/></svg>`;
+}
+function sentCell(s) {
+  if (s === null || s === undefined) return `<span class="hint">not sent</span>`;
+  const w = Math.abs(s) * 50, left = s >= 0 ? 50 : 50 - w;
+  return `<span class="sent"><span class="track"><i style="left:50%;width:1px;background:var(--muted)"></i><i style="left:${left}%;width:${w}%;background:${s >= 0 ? "var(--up)" : "var(--down)"}"></i></span>${sgn(s, 2)}</span>`;
+}
+function drive(gen, onStep) {
+  return new Promise((resolve, reject) => {
+    const step = () => {
+      const until = performance.now() + 35; let r;
+      try { do { r = gen.next(); if (!r.done && onStep) onStep(r.value); } while (!r.done && performance.now() < until); }
+      catch (e) { reject(e); return; }
+      if (r.done) resolve(r.value); else setTimeout(step, 0);
+    };
+    setTimeout(step, 0);
+  });
+}
+function section(id, title, tag, body, cls = "") {
+  let el = $(id);
+  if (!el) { el = document.createElement("section"); el.id = id; el.className = "panel " + cls; $("results").appendChild(el); }
+  const m = /^(\d+)\.\s*(.*)$/.exec(title);
+  const head = m ? `<span><span class="no">${m[1]}.</span> ${m[2]}</span>` : `<span>${title}</span>`;
+  el.innerHTML = `<h2>${head}${tag}</h2>${body}`;
+  return el;
+}
+const T_NUM = `<span class="tag num">numbers path</span>`, T_TXT = `<span class="tag txt">text path · LLM</span>`, T_A1 = `<span class="tag a1">Assignment 1 planner</span>`, T_A2 = `<span class="tag a2">Assignment 2</span>`;
+
+/* ---------------- The pipeline ---------------- */
+$("run").onclick = async () => {
+  if (RUNNING) return;
+  let o, sp;
+  try { o = readSettings(); sp = splitByDate(DS, o.valStart, o.testStart); }
+  catch (e) { $("results").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  RUNNING = true; const btn = $("run"); btn.disabled = true; btn.textContent = "Running…";
+  $("results").innerHTML = ""; drawStages(); stage("load", "done");
+  try { await pipeline(o, sp); }
+  catch (e) {
+    console.error(e);
+    const bad = STAGES.find(([id]) => $("stg-" + id).className.includes("run"));
+    if (bad) stage(bad[0], "err");
+    $("results").insertAdjacentHTML("beforeend", `<div class="msg err">Stopped: ${esc(e.message)}</div>`);
+  }
+  progress(null); RUNNING = false; btn.disabled = false; btn.textContent = "Run the whole pipeline";
+};
+
+async function pipeline(o, sp) {
+  const cal = DS.calendar, cfg = o.llm, tStart = performance.now();
+  const symbols = new Set(PRICE.stocks.map(s => s.symbol));
+
+  /* Features & labels */
+  stage("feat", "run"); await tick();
+  const sampleRows = []; for (let k = Math.floor(DS.n / 3); sampleRows.length < 4 && k < DS.n; k += 211) if (Number.isFinite(DS.fwd[k])) sampleRows.push(k);
+  section("r-feat", "3. Features and labels", T_NUM, `
+    <p class="hint">${DS.n.toLocaleString()} rows, one per stock per date. Six features from earlier days only; the label is the actual return over the next 20 trading days.</p>
+    <div class="scroll"><table><thead><tr><th>Date</th><th>Symbol</th>${FEATURES.map(f => `<th class="n" title="${esc(f.desc)}">${esc(f.name)}</th>`).join("")}<th class="n">Label (20d return)</th></tr></thead><tbody>
+    ${sampleRows.map(k => `<tr><td>${cal[DS.date[k]]}</td><td>${esc(DS.stocks[DS.sym[k]].symbol)}</td>${FEATURES.map((f, i) => `<td class="n">${DS.X[k * NF + i].toFixed(i === 4 ? 2 : 3)}</td>`).join("")}<td class="n">${sgn(DS.fwd[k])}</td></tr>`).join("")}
+    </tbody></table></div>
+    <details style="margin-top:10px"><summary>Feature definitions</summary><p class="hint" style="margin:6px 0 0">${FEATURES.map(f => `<b>${esc(f.name)}</b> = ${esc(f.desc)}`).join("<br>")}</p></details>`);
+  stage("feat", "done");
+
+  /* Split */
+  stage("split", "run");
+  section("r-split", "4. Date split", T_NUM, `
+    <div class="scroll"><table><thead><tr><th>Block</th><th>From</th><th>To</th><th class="n">Rows</th><th>Used for</th></tr></thead><tbody>
+      <tr><td>Training</td><td>${sp.trainRange[0]}</td><td>${sp.trainRange[1]}</td><td class="n">${sp.train.length.toLocaleString()}</td><td>learning</td></tr>
+      <tr class="dim"><td>20-day gap</td><td>${sp.gap1[0]}</td><td>${sp.gap1[1]}</td><td class="n">–</td><td>dropped</td></tr>
+      <tr><td>Validation</td><td>${sp.valRange[0]}</td><td>${sp.valRange[1]}</td><td class="n">${sp.val.length.toLocaleString()}</td><td>early stopping</td></tr>
+      <tr class="dim"><td>20-day gap</td><td>${sp.gap2[0]}</td><td>${sp.gap2[1]}</td><td class="n">–</td><td>dropped</td></tr>
+      <tr><td>Test</td><td>${sp.testRange[0]}</td><td>${sp.testRange[1]}</td><td class="n">${sp.test.length.toLocaleString()}</td><td>final scoring</td></tr>
+      <tr><td>Decision date</td><td>${sp.latestDate}</td><td>${sp.latestDate}</td><td class="n">${sp.latest.length}</td><td>picking stocks</td></tr>
+    </tbody></table></div>`);
+  stage("split", "done");
+
+  /* News sentiment for the training feature */
+  stage("news", "run");
+  const scores = new Float64Array(NEWS ? NEWS.items.length : 0);
+  let stat = { mode: NEWS ? cfg.mode : "none", calls: 0, failedCalls: 0, cached: 0, scored: 0, lastError: "" }, relevant = [];
+  if (NEWS) {
+    relevant = NEWS.items.filter(x => symbols.has(x.symbol) && x.date <= sp.latestDate);
+    progress(0, cfg.mode === "llm" ? `Scoring ${relevant.length} headlines…` : "");
+    const r = await scoreAllHeadlines(relevant, cfg, SCORE_CACHE, (d, t) => progress(d / t, `LLM scored ${d} of ${t} new headlines`));
+    relevant.forEach((x, i) => scores[x.id] = r.scores[i]); stat = r.stat; saveCache();
+  }
+  const withNews = fillSentimentFeature(DS, NEWS, scores);
+  progress(null);
+  const clean = stat.mode === "llm" && !stat.failedCalls;
+  const modeText = { off: cfg.noKey ? "No API key entered, so the LLM ran offline: every score is 0.00." : "LLM switched off: every score is 0.00.", none: "No news file: every score is 0.00.",
+    keyword: "Scored by the keyword stand-in (not an LLM).", llm: `Scored by ${esc(cfg.provider)} (${esc(cfg.model)}).` }[stat.mode];
+  const problems = `${stat.failedCalls ? ` ${stat.failedCalls} call${stat.failedCalls > 1 ? "s" : ""} failed (${esc(stat.lastError)}); those headlines scored 0.00.` : ""}${stat.halted ? ` Stopped calling the LLM: ${esc(cfg.halt || "")}` : ""}${stat.missing ? ` ${stat.missing} headline${stat.missing > 1 ? "s were" : " was"} skipped in the reply (scored 0.00).` : ""}`;
+  const showH = relevant.slice(-5);
+  section("r-news", "5. News sentiment", T_TXT, `
+    <p class="hint">Each headline gets a score from −1 (bad news) to +1 (good news). A stock's sentiment on a date is the average of its headlines from the ${NEWS_WINDOW} trading days before it, never the same day.</p>
+    <dl class="facts"><div><dt>Headlines</dt><dd>${relevant.length.toLocaleString()}</dd></div><div><dt>LLM calls</dt><dd>${stat.calls}${stat.failedCalls ? ` <span class="bad">(${stat.failedCalls} failed)</span>` : ""}${stat.cached ? ` <span class="hint">+ ${stat.cached} reused</span>` : ""}</dd></div>
+      <div><dt>Rows with news</dt><dd>${withNews.toLocaleString()}</dd></div></dl>
+    <div class="msg ${clean ? "good" : "note"}">${modeText}${problems}</div>
+    ${showH.length ? `<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Published</th><th>Symbol</th><th>Headline</th><th>Score</th></tr></thead><tbody>
+    ${showH.map(x => `<tr><td class="mono">${esc(x.ts.replace("T", " ").slice(0, 16))}</td><td>${esc(x.symbol)}</td><td class="wrap">${esc(x.headline)}</td><td>${sentCell(scores[x.id])}</td></tr>`).join("")}</tbody></table></div>
+    ${stat.mode === "llm" ? `<details style="margin-top:10px"><summary>Prompt sent to the LLM</summary><pre style="margin-top:6px">${esc(batchPrompt(relevant.slice(0, Math.min(cfg.batch, 10))))}${relevant.length > 10 ? "\n…(first 10 headlines shown)" : ""}</pre></details>` : ""}` : ""}`, "text");
+  stage("news", clean || stat.mode === "keyword" ? "done" : "skip");
+  updateEstimate();
+
+  /* Normalise */
+  stage("norm", "run"); await tick();
+  const yOf = rows => Float64Array.from(rows, k => DS.fwd[k]);
+  const ytr = yOf(sp.train), yva = yOf(sp.val), yte = yOf(sp.test);
+  const prep = zero => {
+    const Mtr = inputMatrix(DS, sp.train, zero), Mva = inputMatrix(DS, sp.val, zero), Mte = inputMatrix(DS, sp.test, zero), Mla = inputMatrix(DS, sp.latest, zero);
+    const sc = fitScaler(Mtr, sp.train.length, NIN);
+    return { sc, Mtr, Xtr: applyScaler(Mtr, sp.train.length, NIN, sc), Xva: applyScaler(Mva, sp.val.length, NIN, sc), Xte: applyScaler(Mte, sp.test.length, NIN, sc), Xla: applyScaler(Mla, sp.latest.length, NIN, sc) };
+  };
+  const P1 = prep(false), P0 = prep(true);
+  const zm = [columnMeans(P1.Xtr, sp.train.length, NIN), columnMeans(P1.Xva, sp.val.length, NIN), columnMeans(P1.Xte, sp.test.length, NIN)];
+  section("r-norm", "6. Normalise", T_NUM, `
+    <p class="hint">Mean (μ) and spread (σ) come from the training rows only and are reused for everything else. After scaling, training averages exactly 0; validation and test don't, which shows their own statistics were never used.</p>
+    <div class="scroll"><table><thead><tr><th>Input</th><th class="n">Train μ</th><th class="n">Train σ</th><th class="n">Scaled mean: train</th><th class="n">val</th><th class="n">test</th></tr></thead><tbody>
+    ${INPUT_NAMES.map((nm, f) => `<tr><td>${esc(nm)}</td><td class="n">${P1.sc.mu[f].toFixed(4)}</td><td class="n">${P1.sc.sd[f].toFixed(4)}</td>${zm.map(m => `<td class="n">${sgn(m[f], 3)}</td>`).join("")}</tr>`).join("")}
+    </tbody></table></div>`);
+  stage("norm", "done");
+
+  /* Train the two networks */
+  stage("train", "run");
+  const charts = { a: [], b: [] }, best = { a: 0, b: 0 };
+  const drawTrain = () => section("r-train", "7. Train the neural network", T_NUM, `
+    <p class="hint">${NIN} inputs → ${o.hidden.join(" → ")} → 1 output (predicted return). Adam, learning rate ${o.lr}. Stops when validation loss stops improving and keeps the best epoch. Trained twice: with sentiment and with it zeroed.</p>
+    <div class="grid2"><div class="lossbox">${lossSVG(charts.a, best.a, "With sentiment")}</div><div class="lossbox">${lossSVG(charts.b, best.b, "Sentiment zeroed")}</div></div>
+    <div class="legend"><span><i style="background:var(--train)"></i>Training loss</span><span><i style="background:var(--accent)"></i>Validation loss</span><span><i style="background:var(--up);height:1px"></i>Best epoch (kept)</span></div>
+    <div id="trainlog"></div>`);
+  drawTrain();
+  const opt = { hidden: o.hidden, lr: o.lr, epochs: o.epochs, batch: o.batch, patience: o.patience, seed: o.seed };
+  let lastDraw = 0;
+  const trainOne = (P, key, label, base) => drive(trainMLP(P.Xtr, ytr, P.Xva, yva, opt), s => {
+    charts[key] = s.history; best[key] = s.bestEpoch;
+    progress(base + 0.5 * s.epoch / s.epochs, `${label}: epoch ${s.epoch}`);
+    if (performance.now() - lastDraw > 120) { drawTrain(); lastDraw = performance.now(); }
+  });
+  const annS = await trainOne(P1, "a", "With sentiment", 0);
+  const annZ = await trainOne(P0, "b", "Sentiment zeroed", 0.5);
+  charts.a = annS.history; charts.b = annZ.history; best.a = annS.bestEpoch; best.b = annZ.bestEpoch;
+  drawTrain();
+  const logOf = (m, nm) => { const h = m.history, keep = h.filter((x, i) => i <= 1 || i === h.length - 1 || x.epoch === m.bestEpoch || i % Math.max(1, Math.round(h.length / 6)) === 0);
+    return `<b>${nm}</b>: ${h.length - 1} epochs, best ${m.bestEpoch}\n` +
+      keep.map(x => `epoch ${String(x.epoch).padStart(3)}   train ${x.train.toFixed(5)}   val ${x.val.toFixed(5)}${x.epoch === m.bestEpoch ? "   <- best" : ""}`).join("\n"); };
+  $("trainlog").innerHTML = `<details style="margin-top:10px"><summary>Epoch log</summary><div class="grid2" style="margin-top:8px"><pre>${logOf(annS, "With sentiment")}</pre><pre>${logOf(annZ, "Sentiment zeroed")}</pre></div></details>`;
+  stage("train", "done");
+
+  /* Evaluate: baseline, Assignment 2 forest, both networks */
+  stage("eval", "run"); progress(0, "Training the Assignment 2 forest for comparison…"); await tick();
+  const ytrDir = Uint8Array.from(ytr, v => (v > 0 ? 1 : 0));
+  const F6 = rows => priceMatrix(DS, rows);
+  const forest = await drive(trainForest(F6(sp.train), ytrDir, NF, [[F6(sp.test), sp.test.length]], { trees: o.trees, maxDepth: o.depth, minLeaf: 20, mtry: 3, seed: o.seed }),
+    s => progress(s.tree / s.trees, `Forest tree ${s.tree} of ${s.trees}`));
+  progress(null);
+  const upTr = ytrDir.reduce((a, b) => a + b, 0), majority = upTr * 2 >= ytrDir.length ? 1 : 0;
+  const baseScore = new Float64Array(yte.length).fill(majority ? 1 : -1);
+  const ymTr = ytr.reduce((a, b) => a + b, 0) / ytr.length;
+  const constPred = new Float64Array(yte.length).fill(ymTr);
+  const fScore = forest.probs[0].map(p => p - 0.5);
+  const pS = annS.predict(P1.Xte, sp.test.length), pZ = annZ.predict(P0.Xte, sp.test.length);
+  const trS = annS.predict(P1.Xtr, sp.train.length), trZ = annZ.predict(P0.Xtr, sp.train.length);
+  const M = {
+    base: { acc: dirAccuracy(baseScore, yte), trAcc: dirAccuracy(new Float64Array(ytr.length).fill(majority ? 1 : -1), ytr), reg: regressionStats(constPred, yte, ymTr), top: null },
+    forest: { acc: dirAccuracy(fScore, yte), trAcc: dirAccuracy(forest.train.map(p => p - 0.5), ytr), reg: null, top: topNCheck(DS, sp.test, fScore, o.topN) },
+    annZ: { acc: dirAccuracy(pZ, yte), trAcc: dirAccuracy(trZ, ytr), reg: regressionStats(pZ, yte, ymTr), top: topNCheck(DS, sp.test, pZ, o.topN) },
+    annS: { acc: dirAccuracy(pS, yte), trAcc: dirAccuracy(trS, ytr), reg: regressionStats(pS, yte, ymTr), top: topNCheck(DS, sp.test, pS, o.topN) },
+  };
+  const b = M.base.acc;
+  const NAMES = [[`Baseline (always "${majority ? "up" : "down"}")`, M.base], ["Assignment 2 random forest", M.forest], ["Neural network, sentiment zeroed", M.annZ], ["Neural network + LLM sentiment", M.annS]];
+  const mrow = (name, m) => `<tr class="${m === M.annS ? "em" : ""}"><td>${name}</td><td class="n">${pct(m.trAcc)}</td><td class="n">${pct(m.acc)}</td>
+    <td class="n">${m === M.base ? "–" : `<span class="delta ${m.acc - b >= 0.005 ? "pos" : m.acc - b <= -0.005 ? "neg" : ""}">${pts(m.acc - b)}</span>`}</td>
+    <td class="n">${m.reg ? m.reg.mse.toFixed(5) : "–"}</td></tr>`;
+  const xrow = (name, m) => `<tr><td>${name}</td><td class="n">${m.reg ? (m === M.base ? "0" : m.reg.r2.toFixed(4)) : "–"}</td><td class="n">${m.reg && m !== M.base ? m.reg.corr.toFixed(3) : "–"}</td>
+    <td class="n">${m.top ? `${pct(m.top.pick, 2)} <span class="hint">vs ${pct(m.top.all, 2)}</span>` : "–"}</td></tr>`;
+  const dAcc = M.annS.acc - M.annZ.acc;
+  const offline = cfg.mode === "off" || !NEWS || !withNews;
+  const abl = offline ? `The LLM was offline, so the sentiment input was all zeros and both networks are identical (${pct(M.annS.acc)}).`
+    : Math.abs(dAcc) < 0.02 ? `${pct(M.annS.acc)} with it vs ${pct(M.annZ.acc)} without (${pts(dAcc)}): <b>within noise</b>, so the news added no measurable edge here.`
+    : dAcc > 0 ? `${pct(M.annS.acc)} with it vs ${pct(M.annZ.acc)} without (${pts(dAcc)}): the news appears to <b>help</b>.`
+    : `${pct(M.annS.acc)} with it vs ${pct(M.annZ.acc)} without (${pts(dAcc)}): the news appears to <b>hurt</b> here.`;
+  const tell = [M.forest, M.annZ, M.annS].some(m => m.acc > 0.8) || [M.annZ, M.annS].some(m => m.reg.r2 > 0.5);
+  const vsB = M.annS.acc - b;
+  section("r-eval", "8. Model comparison (test set)", T_NUM + T_A2, `
+    <p class="hint">Direction accuracy = how often the model called up or down correctly on data it never saw. The baseline is the number to beat.</p>
+    <div class="scroll"><table><thead><tr><th>Model</th><th class="n">Train acc.</th><th class="n">Test acc.</th><th class="n">vs baseline</th><th class="n">Test MSE</th></tr></thead><tbody>
+      ${NAMES.map(([n, m]) => mrow(n, m)).join("")}
+    </tbody></table></div>
+    ${tell ? `<div class="msg err"><b>Stop:</b> accuracy above 80% means a leak, not a discovery.</div>` : ""}
+    <p style="margin:12px 0 0"><b>Against the baseline:</b> the network is ${ptsAbs(vsB)} ${vsB >= 0 ? "ahead" : "behind"}${Math.abs(vsB) < 0.02 ? ", a small edge at best" : ""}; the forest scores ${pct(M.forest.acc)}.</p>
+    <p style="margin:6px 0 0"><b>With vs without sentiment:</b> ${abl}</p>
+    <details style="margin-top:10px"><summary>More metrics</summary><div class="scroll" style="margin-top:8px"><table><thead><tr><th>Model</th><th class="n">R²</th><th class="n">Correlation</th><th class="n">Top ${o.topN} avg 20d return</th></tr></thead><tbody>
+      ${NAMES.map(([n, m]) => xrow(n, m)).join("")}</tbody></table></div>
+      <p class="hint" style="margin:6px 0 0">R² and correlation compare predicted with actual returns. The last column is the average actual return of each model's top ${o.topN} stocks on each test day, next to the average stock.</p></details>`);
+  stage("eval", "done");
+
+  /* Predict on the decision date, then score candidates */
+  stage("cand", "run"); await tick();
+  const predLa = annS.predict(P1.Xla, sp.latest.length);
+  const cands = [...sp.latest].map((k, j) => ({ symbol: DS.stocks[DS.sym[k]].symbol, price: DS.stocks[DS.sym[k]].close[DS.t[k]], pred: predLa[j], feat7: DS.sent[k], sent: null }));
+  const byPred = cands.slice().sort((a, c) => c.pred - a.pred), toScore = byPred.slice(0, Math.min(o.nCand, cands.length));
+  for (let i = 0; i < toScore.length; i++) {
+    const c = toScore[i], list = NEWS ? NEWS.bySym.get(c.symbol) : null;
+    progress(i / toScore.length, cfg.mode === "llm" ? `Asking the LLM about ${c.symbol}…` : "");
+    const heads = headlinesBefore(list, windowStartFor(cal, sp.lastDateIdx), sp.latestDate);
+    c.sent = await scoreCandidate(c.symbol, heads, sp.latestDate, cfg);
+  }
+  progress(null);
+  stage("cand", cfg.mode === "off" || !NEWS || cfg.halt ? "skip" : "done");
+
+  /* Rank & allocate */
+  stage("rank", "run"); await tick();
+  const ranked = rankStocks(cands, o.w);
+  const holdings = parseHoldings($("holdings").value, lastPrices());
+  const pf = allocate(ranked, o.topN, o.cash, o.fee, holdings);
+  const picked = new Set(pf.rows.map(r => r.symbol));
+  const passedOver = byPred.slice(0, o.topN).filter(c => !picked.has(c.symbol) && c.sent && c.sent.score < 0);
+  const promptEx = toScore.find(c => c.sent && c.sent.prompt);
+  const SHOW = 10;
+  section("r-pred", `9. Predictions and news (${sp.latestDate})`, T_NUM + T_TXT, `
+    <p class="hint">The network predicts each stock's 20-day return; the LLM scores recent news for the top ${toScore.length}. Final score = predicted return (standardised) + ${o.w} × news score. The top ${o.topN} are picked.</p>
+    <div class="scroll"><table><thead><tr><th class="n">Rank</th><th>Symbol</th><th class="n">Pred. return</th><th>News score</th><th>LLM's reason</th><th class="n">Final</th><th></th></tr></thead><tbody>
+    ${ranked.map((c, i) => `<tr class="${picked.has(c.symbol) ? "em" : ""}${i >= SHOW ? " more" : ""}"${i >= SHOW ? " hidden" : ""}><td class="n">${i + 1}</td><td>${esc(c.symbol)}</td><td class="n">${sgn(c.pred)}</td>
+      <td>${sentCell(c.sent ? c.sent.score : null)}</td><td class="wrap"${c.sent && c.sent.error ? ` title="${esc(c.sent.error)}"` : ""}>${c.sent ? esc(c.sent.reason) : ""}</td>
+      <td class="n">${sgn(c.final, 2)}</td><td>${picked.has(c.symbol) ? "✓ picked" : ""}</td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="row" style="margin-top:10px">${ranked.length > SHOW ? `<button class="btn" type="button" id="morePred">Show all ${ranked.length} stocks</button>` : ""}
+    ${promptEx ? `<details><summary>Prompt sent for ${esc(promptEx.symbol)}</summary><pre style="margin-top:6px">${esc(promptEx.sent.prompt)}</pre></details>` : ""}</div>`);
+  if ($("morePred")) $("morePred").onclick = e => { document.querySelectorAll("#r-pred tr.more").forEach(r => r.hidden = false); e.target.remove(); };
+  section("r-pf", "10. Goal portfolio", T_NUM + T_A2, `
+    <p class="hint">Equal dollars per pick: budget ${fmtMoney(pf.budget)} (cash + current holdings − selling fees) ÷ ${o.topN} = ${fmtMoney(pf.slice)} each, in whole shares with room for fees.</p>
+    ${pf.notes.map(n => `<div class="msg note">${esc(n)}</div>`).join("")}
+    ${pf.rows.length ? `<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Symbol</th><th class="n">Shares</th><th class="n">Price</th><th class="n">Cost</th><th class="n">Pred. return</th><th class="n">News</th></tr></thead><tbody>
+      ${pf.rows.map(r => `<tr><td><b>${esc(r.symbol)}</b></td><td class="n">${r.shares}</td><td class="n">${fmtMoney(r.priceC)}</td><td class="n">${fmtMoney(r.cost)}</td><td class="n">${sgn(r.pred)}</td><td class="n">${r.sent ? sgn(r.sent.score, 2) : "–"}</td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="totals"><div><span>Budget</span><b>${fmtMoney(pf.budget)}</b></div><div><span>Invested</span><b>${fmtMoney(pf.spent)}</b></div>
+      <div><span>Left over</span><b>${fmtMoney(pf.budget - pf.spent - pf.buyFees)}</b></div></div>`
+    : `<div class="msg err">No stock fits the budget. Add cash or pick fewer stocks.</div>`}`);
+  stage("rank", "done");
+  if (!pf.rows.length) throw new Error("Nothing to plan: the goal portfolio is empty.");
+
+  /* Plan trades with the Assignment 1 planner */
+  stage("plan", "run"); progress(null, "Searching for the cheapest trade sequence…"); await tick();
+  const plan = planTrades(pf, holdings, o.cash, o.fee, o.limit);
+  progress(null);
+  if (!plan.found) {
+    section("r-plan", "11. Trade sequence", T_A1, `<div class="msg err">The planner found no plan. ${esc(plan.message)}</div>`);
+    stage("plan", "err"); throw new Error("Planner found no plan.");
+  }
+  const maxCash = Math.max(o.cash, ...plan.plan.map(t => t.cashAfter), 1), TSHOW = 10;
+  section("r-plan", "11. Trade sequence", T_A1, `
+    <p class="hint">The Assignment 1 A* planner finds the fewest trades (lots of 1, 10 or 100 shares) with cash never below $0. Unpicked holdings are sold.</p>
+    <div class="totals" style="margin:0 0 12px"><div><span>Trades</span><b>${plan.plan.length}</b></div><div><span>Total fees</span><b>${fmtMoney(plan.totalFee)}</b></div>
+      <div><span>Cash after</span><b>${fmtMoney(plan.finalCash)}</b></div></div>
+    ${plan.plan.length ? `<div class="scroll"><table><thead><tr><th>Step</th><th>Trade</th><th class="n">Shares</th><th>Symbol</th><th class="n">Price</th><th>Cash after trade</th></tr></thead><tbody>
+    ${plan.plan.map((t, i) => `<tr${i >= TSHOW ? ' class="more" hidden' : ""}><td>${i + 1}</td><td><span class="pill ${t.verb}">${t.verb}</span></td><td class="n">${t.lot}</td><td>${esc(t.symbol)}</td><td class="n">${fmtMoney(t.price)}</td>
+      <td><div class="cash"><div class="track"><div class="fill" style="width:${Math.max(0.5, 100 * t.cashAfter / maxCash).toFixed(1)}%"></div></div><span class="amt">${fmtMoney(t.cashAfter)}</span></div></td></tr>`).join("")}
+    </tbody></table></div>${plan.plan.length > TSHOW ? `<button class="btn" type="button" id="moreTrades" style="margin-top:10px">Show all ${plan.plan.length} trades</button>` : ""}` : `<p>You already hold the goal portfolio.</p>`}
+    <p class="${plan.invalid ? "bad" : "ok"}" style="margin:10px 0 0">${plan.invalid ? "Replay check failed: " + esc(plan.invalid) : "✓ Checked: the plan reaches the goal and cash never goes below $0."}</p>`);
+  if ($("moreTrades")) $("moreTrades").onclick = e => { document.querySelectorAll("#r-plan tr.more").forEach(r => r.hidden = false); e.target.remove(); };
+  stage("plan", "done");
+
+  /* Explain */
+  stage("explain", "run"); await tick();
+  const ctx = { date: sp.latestDate, cashC: o.cash, feeC: o.fee, holdings, pf, passedOver, plan, annAcc: M.annS.acc, baseAcc: b, llmOff: cfg.mode === "off" };
+  const prompt = explainPrompt(ctx);
+  let text, source, err = "";
+  if (cfg.mode === "llm") {
+    try { text = (await callLLM(cfg, prompt, 500)).trim(); if (!text) throw new Error("empty reply"); source = `written by ${cfg.model}`; }
+    catch (e) { err = e.message; text = explainTemplate(ctx); source = "offline template"; }
+  } else { text = explainTemplate(ctx); source = "offline template"; }
+  const invented = inventedNumbers(prompt, text);
+  section("r-explain", "12. The plan in plain English", T_TXT, `
+    <div class="grid2" style="margin-top:8px">
+      <div><h3 style="margin-top:0">Written plan <span class="hint" style="font-weight:400">· ${esc(source)}</span></h3><p class="explain">${esc(text)}</p>
+        ${err ? `<div class="msg note">LLM call failed (${esc(err)}), so the template was used.</div>` : ""}
+        <div class="msg ${invented.length ? "err" : "good"}">${invented.length ? `Numbers not in the prompt: ${invented.map(esc).join(", ")}. The model invented these.` : "✓ Every number in the text comes from the prompt; none were invented."}</div></div>
+      <div><h3 style="margin-top:0">Prompt sent</h3><pre>${esc(prompt)}</pre></div>
+    </div>`, "text");
+  stage("explain", "done");
+  const secs = ((performance.now() - tStart) / 1000).toFixed(1);
+  const llmLabel = cfg.mode === "llm" ? `LLM: ${esc(cfg.model)}` : cfg.mode === "keyword" ? "keyword stand-in" : "LLM offline";
+  const sum = document.createElement("section");
+  sum.id = "r-sum"; sum.className = "panel sum";
+  sum.innerHTML = `<h2><span>Run summary</span><span class="tag num">${esc(llmLabel)}</span></h2>
+    <p style="margin:0;font-size:1.05rem">On <b>${sp.latestDate}</b> the pipeline picks <b>${pf.rows.map(r => esc(r.symbol)).join(", ")}</b> and gets there in <b>${plan.plan.length} trades</b> for <b>${fmtMoney(plan.totalFee)}</b> in fees.</p>
+    <div class="kpis">
+      <div class="hl"><span>Network test accuracy</span><b>${pct(M.annS.acc)}</b><small>baseline ${pct(b)} · forest ${pct(M.forest.acc)}</small></div>
+      <div><span>Edge over baseline</span><b class="${M.annS.acc - b >= 0.005 ? "ok" : M.annS.acc - b <= -0.005 ? "bad" : ""}">${pts(M.annS.acc - b)}</b><small>direction, test set</small></div>
+      <div><span>Effect of news sentiment</span>${cfg.mode === "off" || !NEWS || !withNews ? `<b>none</b><small>LLM offline: nothing to compare</small>` : `<b>${pts(dAcc)}</b><small>accuracy, with vs. zeroed</small>`}</div>
+      <div><span>Trades</span><b>${plan.plan.length}</b><small>${fmtMoney(plan.totalFee)} in fees</small></div>
+      <div><span>Cash after plan</span><b>${fmtMoney(plan.finalCash)}</b><small>never below $0</small></div>
+      <div><span>Run time</span><b>${secs} s</b><small>${DS.n.toLocaleString()} rows</small></div>
+    </div>`;
+  $("results").prepend(sum);
+  progress(null, `Finished in ${secs} s`);
+  sum.scrollIntoView({ behavior: smooth(), block: "start" });
+}
+
+/* ---------------- Self-tests ---------------- */
+$("selftest").onclick = async () => {
+  const out = $("testout"); out.hidden = false; out.textContent = "Running…"; $("selftest").disabled = true;
+  await tick(); out.textContent = (await selfTests()).join("\n"); $("selftest").disabled = false;
+};
+
+drawStages();
+loadSample();
+
+</script>
+</body>
+</html>
